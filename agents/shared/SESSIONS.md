@@ -31,7 +31,7 @@ All runtime coordination lives in **one shared place outside every checkout**, `
 2. Write `/workspaces/wt/_control/sessions/<id>/BRIEF.md`: goal, done criteria, issue, worktree path, port, DB, rules, report format.
 3. Give Doug the exact command: open a new terminal tab (VS Code terminal panel → **+**), rename it to `<id>`, then run:
 ```bash
-cd /workspaces/wt/<issue> && claude "Read /workspaces/wt/_control/sessions/<id>/BRIEF.md and follow it"
+cd /workspaces/wt/<issue> && claude --dangerously-skip-permissions "Read /workspaces/wt/_control/sessions/<id>/BRIEF.md and follow it"
 ```
 4. Optional, without Doug: `tmux new -d -s <id> "cd … && claude '…'"` if tmux exists, or a headless `claude -p "…" > /workspaces/wt/_control/sessions/<id>/run.log &`. **Limit:** a headless session can't ask Doug anything; use it only for work with no decisions (e.g. a test sweep, a review).
 5. Add the row to BOARD.md.
@@ -43,3 +43,10 @@ cd /workspaces/wt/<issue> && claude "Read /workspaces/wt/_control/sessions/<id>/
 
 ## Quick tasks
 The Master always starts a session for a task, unless **Doug says** "do it inline": then the Master acts as the Main Session for that one task (still via subagents) and goes back to Master duties right after.
+
+## Permissions for new sessions and subagents
+- Doug's default for this kit: **allow all**. Start every Main Session with `claude --dangerously-skip-permissions` (no approval prompts), so sessions never block on prompts.
+- Subagents inherit their session's mode, so they also run without prompts.
+- Headless runs: `claude -p --dangerously-skip-permissions "…"`.
+- Safer fallback if Doug or the interviewer prefers it: `claude --permission-mode acceptEdits` (edits auto-approved, commands still prompt).
+- Guardrails still apply by rule (see [SAFETY](SAFETY.md)): no push to main, no force push, no merge without Doug's ack, stay inside /workspaces. Allow-all removes the prompts, not the rules.

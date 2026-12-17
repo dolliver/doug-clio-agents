@@ -1,5 +1,7 @@
 # Kickoff prompt (paste into the first `claude` session)
 
+Start the Master with allow-all permissions: `claude --dangerously-skip-permissions` (see [SESSIONS](shared/SESSIONS.md) → Permissions).
+
 Back to [AGENTS.md](../AGENTS.md). Copy the block below as the first message to the Master. Edit the timebox if needed.
 
 ```text
@@ -15,6 +17,8 @@ per task, independent Claude Reviewer, PR body + 2 comments, conflict check, mer
 
 Every new session and subagent must load the instructions before working (the "Session start" block in
 AGENTS.md) and confirm with "Read: … | Role: … | Mode: …". Put that requirement in every brief.
+Start every new session with allow-all permissions (claude --dangerously-skip-permissions); subagents
+inherit it. Allow-all removes prompts, not rules: never push to main, never force push, no merge without my ack.
 
 Timebox: at most 5 minutes per task stage (explore, validate, fix, test, review, PR). If a stage runs
 over, stop it, report, and move on. Prioritise small, low-hanging, high-impact fixes first.

@@ -15,3 +15,4 @@ Timeboxes: validate 5 · fix 10 · review 5 · PR 3 (min)
 Rules: agents/small-task/QUICK_RUN_SHEET.md; SAFETY.md; validate first and put the ack on Pending.
 Report: update /workspaces/wt/_control/sessions/<id>/STATUS.md after every step (template: agents/templates/SESSION_STATUS.md). Read DECISIONS.md there when Doug says so.
 ```
+- Launch: `claude --dangerously-skip-permissions` (allow all; rules in SAFETY still apply).

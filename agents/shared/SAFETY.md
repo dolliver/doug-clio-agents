@@ -26,5 +26,10 @@ Forwarded ports stay **private**. Never make them public.
 ## Optional `.claude/settings.json`
 The kit ships one (allow: pytest, ruff, git read and worktree commands, gh issue/pr view and create, the kit's scripts; deny: force push, push to main/master, `rm -rf` outside `/workspaces`, `gh repo delete`, repo settings). Doug decides whether to include it.
 
+## Allow-all permissions
+- Sessions run with `--dangerously-skip-permissions` by Doug's choice ([SESSIONS](SESSIONS.md)). This is acceptable only in a disposable Codespace, not on a laptop.
+- With no prompts, the rules above are the only guard: every agent re-checks Git, Secrets and Repo-boundary rules before running destructive commands.
+- Ask the interviewer first: "OK if agents run without approval prompts in this Codespace?" If not, use `--permission-mode acceptEdits`.
+
 ## Honesty
 Report failures plainly. Never claim a test passed without showing its output. Mark guesses as guesses. "Not verified" is a valid status.
