@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# usage: wt-sync-kit <issue> | wt-sync-kit --all   (re-copies kit files into existing worktrees)
+exec python3 "$(dirname "$0")/wt.py" sync-kit "$@"

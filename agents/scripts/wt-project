@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# usage: wt-project small <issue> <slug> [--owner S2] | wt-project full <slug>
+exec python3 "$(dirname "$0")/wt.py" project "$@"

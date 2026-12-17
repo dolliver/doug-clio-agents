@@ -1,0 +1,154 @@
+# agents/: the kit
+
+Back to [AGENTS.md](../AGENTS.md).
+
+## Summary
+A portable way of working with coding agents, from my real process, tuned for a fast, timeboxed session on a Python repo in a Codespace. **Three tiers:** a **Claude Master Orchestrator** triages issues, keeps the board and the Pending-on-Doug list, and starts one **Claude Main Session** per issue; each Main Session runs **subagents** (Claude Researcher, Tester, Developer, Merge helper, and a fresh-context **Claude Reviewer**). Every task starts with the **mode gate** (small task, the default, or full project with discovery, plan, tracker and hand-over). Issues are **validated first** (reproduce, impact) and fixed only after an **ack**; decisions queue as numbered 5-part items with a recommendation, so work never blocks on me. Each issue gets its **own worktree, port and DB**, leased in one registry outside the repo. Every PR has a **body for leaders/PMs** plus two engineering comments (**AI reviewer guide**, **Engineering details**), goes through **Developer ↔ Reviewer rounds** until APPROVED, and merges only through the **merge gate** (my ack). Works with the **Claude Code CLI** (default) or **GitHub Copilot** ([TOOL_MODES](shared/TOOL_MODES.md)).
+
+## Folder tree
+```
+doug-clio-agents/   (repo side: copied to the target repo ROOT)
+  .claude/settings.json                      optional permissions: allow safe commands, deny force push etc.
+  .github/copilot-instructions.md            Copilot entry: follow AGENTS.md + 5 rules inline
+  .github/prompts/quick-task.prompt.md       Copilot prompt file: run one issue (if available)
+  .github/prompts/review.prompt.md           Copilot prompt file: fresh review (if available)
+  .github/prompts/triage.prompt.md           Copilot prompt file: triage issues (if available)
+  AGENTS.md                                  THE root file: tiers, key rules, master index
+  CLAUDE.md                                  one line: @AGENTS.md (Claude Code import)
+  README.md                                  GitHub landing page: what, install, start
+  agents/CHANGES_FROM_ORIGINAL.md           KEPT / ADJUSTED / REMOVED vs the original setup
+  agents/PROJECT_SETUP.md                    ⚠️ the only project-specific file: build, run, API, tests, wt overrides
+  agents/README.md                           this file: summary, tree, install, start
+  agents/full-project/DISCOVERY.md           discovery phase
+  agents/full-project/FULL_PROJECT.md        initiative files, IDs, briefs, hand-over
+  agents/full-project/PLAN_IMPLEMENT.md      plan, implement, test, close
+  agents/scripts/README.md                   script usage and config
+  agents/scripts/install-kit.sh              install into a repo (--repo) or user-level (--user)
+  agents/scripts/wt-down                     stop, remove, release; --all = kill switch
+  agents/scripts/wt-status                   print leases; --set status
+  agents/scripts/wt-sync-kit                 re-copy kit edits into running worktrees
+  agents/scripts/wt-up                       lease port, create worktree, set up, start server
+  agents/scripts/wt.py                       lease registry + worktree/server lifecycle (caps at top)
+  agents/shared/CHECKS_AND_TESTS.md          checks, commits, Python rules, testing with evidence
+  agents/shared/CLAUDE_REVIEWER.md           Reviewer prompt: checklist, P1–P3, verdict
+  agents/shared/DECISIONS.md                 5-part decisions, Pending on Doug
+  agents/shared/GITHUB_MARKERS.md            markers, priorities, role signatures
+  agents/shared/INTERVIEW_FLOW.md            60–90 min run order + talking points
+  agents/shared/MERGE_GATE.md                APPROVED + CI + Doug's ack → merge
+  agents/shared/ORCHESTRATION.md             autonomous loop, parallelism, timeboxes
+  agents/shared/PR_PROCESS.md                PR body (leaders/PMs) + 2 engineering comments
+  agents/shared/REVIEW_LOOP.md               Developer ↔ fresh Reviewer rounds
+  agents/shared/ROLES.md                     Claude roles and what each never does
+  agents/shared/SAFETY.md                    pre-flight, git, secrets, caps, ports, honesty
+  agents/shared/SESSIONS.md                  3 tiers; _control/ channel; starting sessions
+  agents/shared/TOOL_MODES.md                Claude CLI vs Copilot + mapping table
+  agents/shared/VALIDATE_FIRST.md            reproduce, impact, perspective, ack
+  agents/shared/WORKTREES.md                 latest main, worktrees, ports, DBs, lease registry
+  agents/small-task/QUICK_RUN_SHEET.md       one-screen run sheet + minimal checklist
+  agents/small-task/SMALL_TASK.md            the default mode: what's skipped, what never is
+  agents/scripts/wt-project                  create small-task / full-project artefact folders
+  agents/templates/FULL_PROJECT_SKELETON.md  full-project folder skeleton
+  agents/templates/small-task/FINDINGS.md    small-task: findings table
+  agents/templates/small-task/REVIEW.md      small-task: review rounds
+  agents/templates/small-task/SUMMARY.md     small-task: one-screen summary
+  agents/templates/small-task/TEST_PLAN.md   small-task: cases + results
+  agents/templates/AI_REVIEWER_GUIDE.md      comment 1 (engineering)
+  agents/templates/DECISION.md               5-part decision
+  agents/templates/ENGINEERING_DETAILS.md    comment 2 (engineering)
+  agents/templates/HANDOFF.md                full project: live hand-over
+  agents/templates/MASTER_BOARD.md           Master board
+  agents/templates/PR_BODY.md                PR body (leader/PM level)
+  agents/templates/REVIEW_REQUEST.md         whole prompt for a fresh Reviewer
+  agents/templates/SESSION_BRIEF.md          Master → Main Session brief
+  agents/templates/SESSION_STATUS.md         Main Session → Master status
+  agents/templates/STATUS_AND_PENDING.md     status reply + Pending on Doug
+  agents/templates/SUBAGENT_BRIEF.md         brief for any subagent
+  agents/templates/TRACKER.md                full project: full record
+
+/workspaces/wt/   (runtime side: outside every checkout, never committed)
+  _control/leases.json                     lease registry (wt-up / wt-down / wt-status)
+  _control/BOARD.md                        Master board
+  _control/projects/INDEX.md               one line per task/project
+  _control/projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW
+  _control/projects/full/<date>-<slug>/    full initiative folder (kept, not used today)
+  _control/sessions/<S-id>/BRIEF.md        Master → session
+  _control/sessions/<S-id>/STATUS.md       session → Master
+  _control/sessions/<S-id>/DECISIONS.md    Doug's answers
+  <issue>/                                 worktree: own branch, venv, .wt/dev.db, server on :8001, :8002 …
+```
+
+## Every file
+| File | Purpose |
+|---|---|
+| [.claude/settings.json](../.claude/settings.json) | optional permissions: allow safe commands, deny force push etc. |
+| [.github/copilot-instructions.md](../.github/copilot-instructions.md) | Copilot entry: follow AGENTS.md + 5 rules inline |
+| [.github/prompts/quick-task.prompt.md](../.github/prompts/quick-task.prompt.md) | Copilot prompt file: run one issue (if available) |
+| [.github/prompts/review.prompt.md](../.github/prompts/review.prompt.md) | Copilot prompt file: fresh review (if available) |
+| [.github/prompts/triage.prompt.md](../.github/prompts/triage.prompt.md) | Copilot prompt file: triage issues (if available) |
+| [AGENTS.md](../AGENTS.md) | THE root file: tiers, key rules, master index |
+| [CLAUDE.md](../CLAUDE.md) | one line: @AGENTS.md (Claude Code import) |
+| [README.md](../README.md) | GitHub landing page: what, install, start |
+| [agents/CHANGES_FROM_ORIGINAL.md](../agents/CHANGES_FROM_ORIGINAL.md) | KEPT / ADJUSTED / REMOVED vs the original setup |
+| [agents/PROJECT_SETUP.md](../agents/PROJECT_SETUP.md) | ⚠️ the only project-specific file: build, run, API, tests, wt overrides |
+| [agents/README.md](../agents/README.md) | this file: summary, tree, install, start |
+| [agents/full-project/DISCOVERY.md](../agents/full-project/DISCOVERY.md) | discovery phase |
+| [agents/full-project/FULL_PROJECT.md](../agents/full-project/FULL_PROJECT.md) | initiative files, IDs, briefs, hand-over |
+| [agents/full-project/PLAN_IMPLEMENT.md](../agents/full-project/PLAN_IMPLEMENT.md) | plan, implement, test, close |
+| [agents/scripts/README.md](../agents/scripts/README.md) | script usage and config |
+| [agents/scripts/install-kit.sh](../agents/scripts/install-kit.sh) | install into a repo (--repo) or user-level (--user) |
+| [agents/scripts/wt-down](../agents/scripts/wt-down) | stop, remove, release; --all = kill switch |
+| [agents/scripts/wt-status](../agents/scripts/wt-status) | print leases; --set status |
+| [agents/scripts/wt-sync-kit](../agents/scripts/wt-sync-kit) | re-copy kit edits into running worktrees |
+| [agents/scripts/wt-up](../agents/scripts/wt-up) | lease port, create worktree, set up, start server |
+| [agents/scripts/wt.py](../agents/scripts/wt.py) | lease registry + worktree/server lifecycle (caps at top) |
+| [agents/shared/CHECKS_AND_TESTS.md](../agents/shared/CHECKS_AND_TESTS.md) | checks, commits, Python rules, testing with evidence |
+| [agents/shared/CLAUDE_REVIEWER.md](../agents/shared/CLAUDE_REVIEWER.md) | Reviewer prompt: checklist, P1–P3, verdict |
+| [agents/shared/DECISIONS.md](../agents/shared/DECISIONS.md) | 5-part decisions, Pending on Doug |
+| [agents/shared/GITHUB_MARKERS.md](../agents/shared/GITHUB_MARKERS.md) | markers, priorities, role signatures |
+| [agents/shared/INTERVIEW_FLOW.md](../agents/shared/INTERVIEW_FLOW.md) | 60–90 min run order + talking points |
+| [agents/shared/MERGE_GATE.md](../agents/shared/MERGE_GATE.md) | APPROVED + CI + Doug's ack → merge |
+| [agents/shared/ORCHESTRATION.md](../agents/shared/ORCHESTRATION.md) | autonomous loop, parallelism, timeboxes |
+| [agents/shared/PR_PROCESS.md](../agents/shared/PR_PROCESS.md) | PR body (leaders/PMs) + 2 engineering comments |
+| [agents/shared/REVIEW_LOOP.md](../agents/shared/REVIEW_LOOP.md) | Developer ↔ fresh Reviewer rounds |
+| [agents/shared/ROLES.md](../agents/shared/ROLES.md) | Claude roles and what each never does |
+| [agents/shared/SAFETY.md](../agents/shared/SAFETY.md) | pre-flight, git, secrets, caps, ports, honesty |
+| [agents/shared/SESSIONS.md](../agents/shared/SESSIONS.md) | 3 tiers; _control/ channel; starting sessions |
+| [agents/shared/TOOL_MODES.md](../agents/shared/TOOL_MODES.md) | Claude CLI vs Copilot + mapping table |
+| [agents/shared/VALIDATE_FIRST.md](../agents/shared/VALIDATE_FIRST.md) | reproduce, impact, perspective, ack |
+| [agents/shared/WORKTREES.md](../agents/shared/WORKTREES.md) | latest main, worktrees, ports, DBs, lease registry |
+| [agents/small-task/QUICK_RUN_SHEET.md](../agents/small-task/QUICK_RUN_SHEET.md) | one-screen run sheet + minimal checklist |
+| [agents/small-task/SMALL_TASK.md](../agents/small-task/SMALL_TASK.md) | the default mode: what's skipped, what never is |
+| [agents/scripts/wt-project](../agents/scripts/wt-project) | create small-task / full-project artefact folders |
+| [agents/templates/FULL_PROJECT_SKELETON.md](../agents/templates/FULL_PROJECT_SKELETON.md) | full-project folder skeleton |
+| [agents/templates/small-task/FINDINGS.md](../agents/templates/small-task/FINDINGS.md) | small-task: findings table |
+| [agents/templates/small-task/REVIEW.md](../agents/templates/small-task/REVIEW.md) | small-task: review rounds |
+| [agents/templates/small-task/SUMMARY.md](../agents/templates/small-task/SUMMARY.md) | small-task: one-screen summary |
+| [agents/templates/small-task/TEST_PLAN.md](../agents/templates/small-task/TEST_PLAN.md) | small-task: cases + results |
+| [agents/templates/AI_REVIEWER_GUIDE.md](../agents/templates/AI_REVIEWER_GUIDE.md) | comment 1 (engineering) |
+| [agents/templates/DECISION.md](../agents/templates/DECISION.md) | 5-part decision |
+| [agents/templates/ENGINEERING_DETAILS.md](../agents/templates/ENGINEERING_DETAILS.md) | comment 2 (engineering) |
+| [agents/templates/HANDOFF.md](../agents/templates/HANDOFF.md) | full project: live hand-over |
+| [agents/templates/MASTER_BOARD.md](../agents/templates/MASTER_BOARD.md) | Master board |
+| [agents/templates/PR_BODY.md](../agents/templates/PR_BODY.md) | PR body (leader/PM level) |
+| [agents/templates/REVIEW_REQUEST.md](../agents/templates/REVIEW_REQUEST.md) | whole prompt for a fresh Reviewer |
+| [agents/templates/SESSION_BRIEF.md](../agents/templates/SESSION_BRIEF.md) | Master → Main Session brief |
+| [agents/templates/SESSION_STATUS.md](../agents/templates/SESSION_STATUS.md) | Main Session → Master status |
+| [agents/templates/STATUS_AND_PENDING.md](../agents/templates/STATUS_AND_PENDING.md) | status reply + Pending on Doug |
+| [agents/templates/SUBAGENT_BRIEF.md](../agents/templates/SUBAGENT_BRIEF.md) | brief for any subagent |
+| [agents/templates/TRACKER.md](../agents/templates/TRACKER.md) | full project: full record |
+
+## Install
+1. **Repo-level** (default): `agents/scripts/install-kit.sh /workspaces/<repo> --repo`. Copies `AGENTS.md`, `CLAUDE.md`, `agents/`, the Copilot files and (if absent) `.claude/settings.json` to the repo root; hides them via `.git/info/exclude`. Existing `CLAUDE.md` / `AGENTS.md` / `copilot-instructions.md` are never overwritten: a link line is appended (those stay visible to git; review them).
+2. **User-level** (no repo footprint for Claude): `install-kit.sh /workspaces/<repo> --user` copies the kit to `~/doug-kit/` and adds `@~/doug-kit/AGENTS.md` to `~/.claude/CLAUDE.md`. Copilot still needs a repo-level `.github/copilot-instructions.md` (added and excluded); a VS Code user-level instructions setting may exist, but I'm not sure, so it isn't relied on.
+
+Why a sibling clone, root level and copies: see the [top-level README](../README.md).
+
+## Before the first session
+Adjust [PROJECT_SETUP.md](PROJECT_SETUP.md): the only project-specific file (framework, commands, ports, test runner); `wt.py` reads its `env` block.
+
+## Start here in 3 commands
+```bash
+gh auth status && git config user.email && pytest -q          # 1. pre-flight, in the repo (full list: shared/SAFETY.md)
+claude "You are the Claude Master Orchestrator. Read AGENTS.md, then triage the open issues."   # 2. Master, main checkout
+cd /workspaces/wt/<issue> && claude "Read /workspaces/wt/_control/sessions/<id>/BRIEF.md and follow it"   # 3. first Main Session, new tab
+```

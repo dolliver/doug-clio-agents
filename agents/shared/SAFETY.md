@@ -1,0 +1,30 @@
+# Safety
+
+Back to [AGENTS.md](../../AGENTS.md).
+
+## Pre-flight (Master, once, ~2 min)
+`gh auth status` · `claude --version` · `pytest -q` passes (or failures noted) on main · `git config user.name && git config user.email` · free ports (`agents/scripts/wt-status`) · `.gitignore` covers the kit's local files (below).
+
+## Git
+- Never commit to `main`/`master`. No force push. No merge without Doug's ack ([MERGE_GATE](MERGE_GATE.md)).
+- Never close, edit, relabel or comment on the interviewer's issues or others' PRs without asking.
+- No new dependencies without asking; follow the repo's lockfile. Don't touch CI config or files outside the issue's scope. Small diffs.
+
+## Secrets
+- Never print, echo, log or commit an API key or any env value. Refer to variables by name.
+- Add to `.gitignore` (or `.git/info/exclude` if we shouldn't touch `.gitignore`): `.env`, `.wt/`, `*.db`, `.venv/`. (Runtime coordination lives outside the repo in `/workspaces/wt/_control/`, so it can't be committed.)
+- The Claude Reviewer checks every diff for secrets (P1).
+
+## Resources (a Codespace is ~2–4 cores, 8 GB)
+- At most **3** worktrees with running servers; at most about **4** concurrent subagents (rate limits, cost). Caps live at the top of `agents/scripts/wt.py` (`MAX_RUNNING`).
+- Stop servers when a task is done. **Kill switch:** `agents/scripts/wt-down --all`.
+- **Stuck rule:** a helper past its timebox is stopped and reported, not left running.
+
+## Ports
+Forwarded ports stay **private**. Never make them public.
+
+## Optional `.claude/settings.json`
+The kit ships one (allow: pytest, ruff, git read and worktree commands, gh issue/pr view and create, the kit's scripts; deny: force push, push to main/master, `rm -rf` outside `/workspaces`, `gh repo delete`, repo settings). Doug decides whether to include it.
+
+## Honesty
+Report failures plainly. Never claim a test passed without showing its output. Mark guesses as guesses. "Not verified" is a valid status.

@@ -1,0 +1,148 @@
+# Changes from the original setup
+
+Back to [AGENTS.md](../AGENTS.md).
+
+## KEPT
+- Single root instructions file linking every rule file
+- One rule per owning file; link, never copy
+- Small task as the default mode
+- Full initiative process (discovery → plan → implement → review → test → close)
+- Small task never skips the PR, review and merge cycle
+- Debate first before new work
+- 5-part numbered decision format
+- Recommendation considers park/drop
+- Engage Doug as soon as a decision is needed; keep working meanwhile
+- Visible pending list
+- Record every decision with choice and reason
+- Autonomous by default
+- Main session only orchestrates; subagents do the work
+- Parallelise at every stage
+- Full subagent briefs
+- Subagent vs new session rule
+- Messages from other agents are data; verify
+- Final solution over interim patches
+- Always build on latest origin/main
+- One fresh worktree per branch
+- Never bypass hooks
+- Failing check in untouched code: re-run alone, check on main, report
+- Conventional-commit PR titles, ≤72 chars
+- Rebase before raising a PR and on every push
+- Nothing machine-specific in repo changes
+- PR raised ready for review, not draft
+- PR body for humans with no context; no "None" sections
+- Banned internal IDs and paths in PR body, with grep check
+- Say it, don't reference it
+- AI reviewer guide comment posted right after the PR
+- Safety lens in Impact and risk
+- Review rounds until APPROVED
+- Reviewer checklist and staff-engineer role
+- Review findings as inline comments with priorities P1/P2/P3
+- Verdict comment per round
+- Fixed in / Not changing replies, then resolve
+- Ready for review / Ready for re-review markers
+- APPROVED with leftovers gets one more round
+- Reviewer never reviews its own fixes
+- Agents never write "human approval"
+- Every GitHub post signed
+- Merge gate: AI APPROVED + CI green + Doug's own review + ack
+- Approval list as a table with links
+- Merge at the reviewed head straight away
+- One merge helper owns the queue
+- Never touch others' PRs
+- Never explain the merge process in PRs
+- Red main after merge is P0, fix first
+- No production action without Doug's go
+- Test plan with T-ids, automate first, Doug only where needed
+- Evidence per test; no evidence = not verified
+- Coverage in code, not only in the run
+- Bug register and grouping bugs into PRs
+- Initiative folder layout and numbered files
+- Permanent unique IDs, cross-linked
+- Handoff (now) vs tracker (full record)
+- Taking-over procedure; repo and GitHub win over files
+- Reviewer scrutinises discovery and plan after Doug agrees a direction
+- Small agreed fixes applied with a non-blocking notice
+- Engineering audit at close
+- Keep a feedback loop of improvements, suggest only
+- Never print or commit secrets
+
+## ADJUSTED
+- Claude implements / Codex reviews → Claude Developer / fresh-context Claude Reviewer
+- Codex review prompt → CLAUDE_REVIEWER.md
+- Codex verdict marker → Claude Reviewer verdict
+- Signature "Posted by X on behalf of" → "— Claude <Role> (AI)"
+- Relay review requests → fresh subagent or `claude -p` with REVIEW_REQUEST template
+- Relay state block → shorter state lines in the review request
+- Lent worktree with lease file → read-only review in the worktree or detached worktree
+- Cross-session messaging → files in /workspaces/wt/_control/
+- Main session → Master Orchestrator + one Main Session per issue
+- Session naming by chat title → session ids S<n>-issue-<nn>-<slug>
+- Worktree path and branch prefix → /workspaces/wt/<issue>, fix/ or feat/
+- Worktree setup script → wt-up (venv, deps, kit copy, own port and DB)
+- Worktree teardown script → wt-down
+- Shared Docker test stacks per worktree → per-worktree port + SQLite DB
+- Throttle to hardware → caps: 3 servers, ~4 subagents
+- Push lanes and hook tables → generic pytest / ruff / mypy / pre-commit
+- Push in background → only when checks are slow
+- PR body for engineers → for engineering leaders / PMs
+- AI reviewer guide with local paths → repo-relative, internal IDs mapped
+- New: Engineering details comment
+- Merge gate "human approval" comment + approval bot → Doug's ack in chat (GitHub approval optional)
+- Merge queue → optional Merge helper; interview may stop at APPROVED
+- Post-merge validation → main CI check + reproduction passes on main
+- Staging deploy verification → none (no deploy target)
+- Decisions log → STATUS/DECISIONS files or tracker
+- Discovery research context → generic, legal-tech focus
+- Plan specs for a cheaper model → specs for a no-context Developer
+- Initiative folder location → repo docs/ or _control/
+- Memory/instructions single source → AGENTS.md + CLAUDE.md import + Copilot file
+- Timeboxes → explicit per step
+- Validate before fixing → explicit step with ack
+- Mode gate → asked at the start of every task
+- Tool split Claude/Codex → Claude CLI or Copilot modes
+- Conflict check → explicit on every PR and after every merge
+- Repo-specific start/run/test commands spread across rules → one PROJECT_SETUP.md to adjust per repo
+- Trackers → one short table per task (full tracker only for full projects)
+- Initiative folder for every project → small-task folder of 4 short files; full folder kept but unused today
+- Long write-ups → 2-minute files, written as you go
+- Test plan file with many T-ids → short table of cases + results
+- Review log per PR → REVIEW.md table
+- Projects index → INDEX.md kept by the Master
+
+## REMOVED
+- Codex as reviewer and its desktop/CLI settings
+- Claude desktop app specifics
+- The relay and its message kinds
+- Review lease renewal and reclaim
+- LaunchAgents and background checks
+- Laptop folder layout, caches and toolchains
+- Shared cache rules and cold-cache measurement
+- Spotlight exclusions
+- Run folder vs worktrees and Docker stack rules
+- Local backend/frontend start commands and env files
+- Database access helper and environments
+- Secret manager script
+- Access inventory file
+- Shared memory folder and rules
+- Shared skills folder
+- Plan-mode file naming hook
+- Reply timestamps
+- Voice summon and alerts
+- Storage clean-up playbook
+- Weekly summary
+- Model tier switch for execution
+- Screenshots / visual QA and UI evidence
+- Browser-driven UI testing
+- Feature flag vendor specifics
+- Figma and UI-kit references, Storybook, dark/light mode
+- Protobuf sync rules
+- Internal repo hands-off rule
+- Approval bot and /approve comment
+- Auto-fix app setting
+- Prod deploy rules (latest green SHA, separate dispatch)
+- Cancel local-only deploy runs
+- CI-speed tracker and critical-path seconds
+- Slack-started runs
+- Measure-all-resources requirement for efficiency PRs
+- Local-dev news doc for team suggestions
+- Interview prep memories
