@@ -18,7 +18,7 @@ Back to [PR_PROCESS](../shared/PR_PROCESS.md). For human engineers.
 | bug case | wrong | ok | `test_…` |
 | other tenant | n/a | blocked | `test_…` |
 
-**Evidence**
+**Evidence** (E-ids from the task evidence log; key output quoted)
 ```
 $ pytest -q
 <N passed in Xs>

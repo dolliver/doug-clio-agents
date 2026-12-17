@@ -144,6 +144,8 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Test plan file with many T-ids → short table of cases + results
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
+- Evidence per test → evidence log for every claim (E-ids, wt.py evidence), cited in every decision and PR
+- Cross-session messaging → LEDGER.md (session ids) + INBOX files
 
 ### REMOVED
 - Codex as reviewer and its desktop/CLI settings

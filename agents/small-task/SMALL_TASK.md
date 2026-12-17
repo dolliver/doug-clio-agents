@@ -29,6 +29,6 @@ A small task skips only the big-project overhead: discovery write-ups, the initi
 
 ## Where things go
 - The **PR body, AI reviewer guide and engineering details** are the record on GitHub.
-- **Project folder** (outside the repo, created by `wt-up`): `/workspaces/wt/_control/projects/small/<S-id>-issue-<n>-<slug>/` with `SUMMARY.md` (problem, evidence, impact, decision, fix, PR), `FINDINGS.md`, `TEST_PLAN.md` (cases + results), `REVIEW.md` (verdicts). Short; **2 min each**; written **as you go** by the Researcher/Tester/Developer, not at the end. Templates: [templates/small-task/](../templates/small-task/SUMMARY.md). The Master keeps `projects/INDEX.md`. Doug may copy the folder into the repo at the end.
+- **Project folder** (outside the repo, created by `wt-up`): `/workspaces/wt/_control/projects/small/<S-id>-issue-<n>-<slug>/` with `SUMMARY.md` (problem, evidence, impact, decision, fix, PR), `FINDINGS.md`, `TEST_PLAN.md` (cases + results), `REVIEW.md` (verdicts), `EVIDENCE.md` + `evidence/` (every claim, via `wt.py evidence`; [EVIDENCE](../shared/EVIDENCE.md)). Short; **2 min each**; written **as you go** by the Researcher/Tester/Developer, not at the end. Templates: [templates/small-task/](../templates/small-task/SUMMARY.md). The Master keeps `projects/INDEX.md`. Doug may copy the folder into the repo at the end.
 - Session status lives in `/workspaces/wt/_control/sessions/<id>/STATUS.md`.
 - Out of context mid-task: write branch, worktree, port, PR and next step to STATUS.md, so another session can continue from that and the PR.

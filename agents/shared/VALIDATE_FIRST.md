@@ -4,7 +4,7 @@ Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Tester** (or Researcher). T
 
 An issue is a claim, not a fact. Before any code changes:
 1. **Read** the issue and the code path it names, on latest `origin/main` ([WORKTREES](WORKTREES.md)). Note expected vs actual.
-2. **Reproduce** with the smallest thing that shows it: ideally a failing pytest test; else a curl call against the worktree's port, then turned into a test ([PROJECT_SETUP §4](../PROJECT_SETUP.md)). Keep the command and output.
+2. **Reproduce** with the smallest thing that shows it: ideally a failing pytest test; else a curl call against the worktree's port, then turned into a test ([PROJECT_SETUP §4](../PROJECT_SETUP.md)). Log it: `wt.py evidence <S-id> "<claim>" -- <command>`; impact and root cause get E-ids too ([EVIDENCE](EVIDENCE.md)).
 3. **Confirm it's real:** not a misuse, not already fixed (`git log -S`), not a duplicate (`gh issue list --search`).
 4. **Size the impact:** who is hit (all tenants, one role, an edge case), how bad (wrong money, data visible across tenants, missed legal deadline, crash, cosmetic), how often.
 5. **Look for siblings:** the same pattern elsewhere (one `grep`). Mention them; don't fix them unasked.
@@ -12,7 +12,7 @@ An issue is a claim, not a fact. Before any code changes:
 
 ```
 #<issue> <title>: REAL | NOT REPRODUCED | PARTLY
-Evidence: <test or command> → <one-line result>
+Evidence: E<n> <test or command> → <one-line result>   (logged with `wt.py evidence`, [EVIDENCE](EVIDENCE.md))
 Impact: <who, how bad, how often>
 Root cause: <file:line, one line>
 Fix: <smallest change>   Risk: <low/med/high, why>

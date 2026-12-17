@@ -11,6 +11,7 @@ Back to [WORKTREES](../shared/WORKTREES.md). Plain bash + Python 3 standard libr
 | `agents/scripts/wt.py register-session <S-id>\|--master [--id <id>] [--tab <name>]` | record the Claude session id in the LEDGER (auto-detect from the newest transcript for the cwd: best-effort) |
 | `agents/scripts/wt.py update <issue\|S-id> key=value …` | set mode, pr, subagents, status, owner; refreshes "last update" |
 | `agents/scripts/wt.py inbox <S-id\|MASTER> "<msg>" --from <S-id>` | append a timestamped line to that session's INBOX (locked) |
+| `agents/scripts/wt.py evidence <S-id> "<claim>" [--role R] -- <command…>` · `--note "<ref>"` | run + log evidence (redacted) to the task's EVIDENCE.md and evidence/; prints the E-id |
 | `agents/scripts/wt-status` · `wt-status --set <issue> <status>` | regenerate and print `LEDGER.md` (dead PIDs, expired leases, STALE >10 min) (marks dead PIDs and expired leases) · change a row's status |
 
 Configuration (run/install/test commands, base branch, port base, DB URL, caps) comes from the `env` block in [PROJECT_SETUP.md §6](../PROJECT_SETUP.md); environment variables override it. The server gets `PORT` and `DATABASE_URL`; logs go to `<worktree>/.wt/server.log`; the baseline test run to `<worktree>/.wt/baseline.txt`.

@@ -33,6 +33,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/CHECKS_AND_TESTS.md          checks, commits, Python rules, testing with evidence
   agents/shared/CLAUDE_REVIEWER.md           Reviewer prompt: checklist, P1–P3, verdict
   agents/shared/DECISIONS.md                 5-part decisions, Pending on Doug
+  agents/shared/EVIDENCE.md                  evidence for every claim; E-ids; wt.py evidence
   agents/shared/GITHUB_MARKERS.md            markers, priorities, role signatures
   agents/shared/INTERVIEW_FLOW.md            60–90 min run order + talking points
   agents/shared/MERGE_GATE.md                APPROVED + CI + Doug's ack → merge
@@ -49,6 +50,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/small-task/SMALL_TASK.md            the default mode: what's skipped, what never is
   agents/scripts/wt-project                  create small-task / full-project artefact folders
   agents/templates/FULL_PROJECT_SKELETON.md  full-project folder skeleton
+  agents/templates/small-task/EVIDENCE.md    small-task: evidence log (append-only)
   agents/templates/small-task/FINDINGS.md    small-task: findings table
   agents/templates/small-task/REVIEW.md      small-task: review rounds
   agents/templates/small-task/SUMMARY.md     small-task: one-screen summary
@@ -72,7 +74,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   _control/LEDGER.md                       THE coordination file: Master + session ids, leases, ports, PIDs, subagents, status
   _control/BOARD.md                        Master board
   _control/projects/INDEX.md               one line per task/project
-  _control/projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW
+  _control/projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE.md, evidence/
   _control/projects/full/<date>-<slug>/    full initiative folder (kept, not used today)
   _control/sessions/<S-id>/BRIEF.md        Master → session
   _control/sessions/<S-id>/STATUS.md       session → Master
@@ -110,6 +112,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/CHECKS_AND_TESTS.md](../agents/shared/CHECKS_AND_TESTS.md) | checks, commits, Python rules, testing with evidence |
 | [agents/shared/CLAUDE_REVIEWER.md](../agents/shared/CLAUDE_REVIEWER.md) | Reviewer prompt: checklist, P1–P3, verdict |
 | [agents/shared/DECISIONS.md](../agents/shared/DECISIONS.md) | 5-part decisions, Pending on Doug |
+| [agents/shared/EVIDENCE.md](../agents/shared/EVIDENCE.md) | evidence for every claim; E-ids; wt.py evidence |
 | [agents/shared/GITHUB_MARKERS.md](../agents/shared/GITHUB_MARKERS.md) | markers, priorities, role signatures |
 | [agents/shared/INTERVIEW_FLOW.md](../agents/shared/INTERVIEW_FLOW.md) | 60–90 min run order + talking points |
 | [agents/shared/MERGE_GATE.md](../agents/shared/MERGE_GATE.md) | APPROVED + CI + Doug's ack → merge |
@@ -126,6 +129,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/small-task/SMALL_TASK.md](../agents/small-task/SMALL_TASK.md) | the default mode: what's skipped, what never is |
 | [agents/scripts/wt-project](../agents/scripts/wt-project) | create small-task / full-project artefact folders |
 | [agents/templates/FULL_PROJECT_SKELETON.md](../agents/templates/FULL_PROJECT_SKELETON.md) | full-project folder skeleton |
+| [agents/templates/small-task/EVIDENCE.md](../agents/templates/small-task/EVIDENCE.md) | small-task: evidence log (append-only) |
 | [agents/templates/small-task/FINDINGS.md](../agents/templates/small-task/FINDINGS.md) | small-task: findings table |
 | [agents/templates/small-task/REVIEW.md](../agents/templates/small-task/REVIEW.md) | small-task: review rounds |
 | [agents/templates/small-task/SUMMARY.md](../agents/templates/small-task/SUMMARY.md) | small-task: one-screen summary |

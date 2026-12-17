@@ -16,8 +16,9 @@ Back to [PR_PROCESS](../shared/PR_PROCESS.md). Leave out any section that would 
 - Risk: <low/med/high>: <what could go wrong, how we'd notice, how we'd undo it>
 
 ## How it was verified
-- A new test reproduces the problem and now passes; the full suite and lint pass.
-- Reviewed by an independent AI reviewer (fresh context): approved.
+- A new test reproduces the problem and now passes (E1 before: `1 failed`, E4 after: `1 passed`).
+- Full suite and lint pass (E5: `128 passed in 3.2s`; E6: `All checks passed!`).
+- Reviewed by an independent AI reviewer (fresh context): approved (E7).
 
 ## Rollout
 <Ships with the next release; no migration or config change. / Steps, flag, order.>

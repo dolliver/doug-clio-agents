@@ -28,6 +28,7 @@ pytest -q tests/test_module.py::test_<name> && pytest -q && ruff check . && ruff
 PORT=<port>; curl -s 127.0.0.1:$PORT/<endpoint>   # worktree server, if relevant
 ```
 
+**Evidence map:** <claim → E-id, quoted key line> for every claim in the body and this guide
 **Decisions and references:** D1 (Doug chose a: fix only, siblings in #<n>) · <R-/T- ids → one-line meaning each>
 **Head SHA reviewed by the Developer's checks:** <sha12>
 

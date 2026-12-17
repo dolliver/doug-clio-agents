@@ -15,7 +15,7 @@ All runtime coordination lives in **one shared place outside every checkout**, `
   leases.json              machine registry: Master, sessions, leases (only wt.py writes it)
   LEDGER.md                THE coordination file, regenerated from leases.json on every change (wt-status prints it)
   projects/INDEX.md        one line per task/project (Master keeps it)
-  projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW (created by wt-up)
+  projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE.md + evidence/ (created by wt-up)
   projects/full/<date>-<slug>/              full initiative folder (wt-project full)
   BOARD.md                 Master board (template: templates/MASTER_BOARD.md); only the Master writes it
   sessions/<id>/BRIEF.md       written by the Master   (template: templates/SESSION_BRIEF.md)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Worktree lease registry. Usage: wt.py up <issue> [slug] [--owner X] [--no-server] | down <issue>|--all [--force] | status [--set <issue> <status>] | project small <issue> <slug> [--owner S2] | project full <slug> | sync-kit <issue>|--all
 | register-session <S-id>|--master [--id <claude-session-id>] [--tab <name>] | inbox <S-id|MASTER> "<msg>" [--from <S-id>]
-| update <issue|S-id> key=value ... (mode, pr, subagents, status, owner)"""
+| update <issue|S-id> key=value ... (mode, pr, subagents, status, owner)
+| evidence <S-id|slug> "<claim>" [--role R] -- <command...> | evidence <S-id|slug> "<claim>" --note "<link or file:line>" [--role R]"""
 import json, os, signal, socket, subprocess, sys, time, fcntl
 from datetime import datetime, timedelta, timezone
 
@@ -128,6 +129,39 @@ def update(key, pairs):
             row[k] = v
         row["updated"] = iso(now()); row["expires"] = iso(now() + timedelta(hours=LEASE_HOURS)); reg.save()
 
+import re as _re
+_SECRET = _re.compile(r"(?i)((?:[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*)(\S+)|(bearer\s+)(\S+)|((?:password|token|secret)\"?\s*[:=]\s*\"?)([^\"\s,]+)")
+def redact(t):
+    return _SECRET.sub(lambda m: (m.group(1) or m.group(3) or m.group(5)) + "[REDACTED]", t)
+
+def task_dir(key):
+    for kind in ("small", "full"):
+        base = os.path.join(PROJECTS_DIR, kind)
+        if os.path.isdir(base):
+            hits = sorted(x for x in os.listdir(base) if x == key or x.startswith(key + "-") or x.endswith("-" + key))
+            if hits: return os.path.join(base, hits[0])
+    sys.exit(f"no project folder for {key} under {PROJECTS_DIR}; run wt-project first")
+
+def evidence(key, claim, cmd, note, role):
+    d = task_dir(key); ev = os.path.join(d, "evidence"); os.makedirs(ev, exist_ok=True); log = os.path.join(d, "EVIDENCE.md")
+    if not os.path.exists(log): open(log, "w").write(f"# Evidence: {os.path.basename(d)}\n\n")
+    n = len(_re.findall(r"^## E\d+", open(log).read(), _re.M)) + 1; eid = f"E{n}"
+    sha = sh("git rev-parse --short HEAD", check=False).stdout.strip() or "n/a"
+    br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"
+    entry = [f"## {eid} · {iso(now())} · {role} · {br}@{sha}", f"**Claim:** {redact(claim)}"]
+    if note is not None:
+        entry += [f"**Reference:** {redact(note)}", "**Result:** note (not a command)"]
+    else:
+        r = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+        out = redact(r.stdout + r.stderr); slug = _re.sub(r"[^a-z0-9]+", "-", claim.lower())[:40].strip("-") or "out"
+        f = os.path.join(ev, f"{eid}-{slug}.txt"); open(f, "w").write(f"$ {redact(cmd)}\n# {br}@{sha} exit={r.returncode}\n{out}")
+        tail = "\n".join(out.strip().splitlines()[-8:])
+        entry += [f"**Command:** `{redact(cmd)}`", f"**Result:** exit {r.returncode} ({'PASS' if r.returncode == 0 else 'FAIL'})",
+                  f"**Output (last lines; full: evidence/{os.path.basename(f)}):**", "```", tail, "```"]
+    with open(log, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX); fh.write("\n".join(entry) + "\n\n"); fcntl.flock(fh, fcntl.LOCK_UN)
+    print(eid)
+
 def repo_root(): return sh("git rev-parse --show-toplevel").stdout.strip()
 
 def up(issue, slug, owner, server):
@@ -186,16 +220,17 @@ def project_small(issue, slug, owner):
         if row and not row.get("sid"): row["sid"] = name; reg.save()
     if os.path.exists(d): return d
     os.makedirs(d); tpl = os.path.join(KIT, "templates", "small-task")
-    for f in ("SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "REVIEW.md"):
+    os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
+    for f in ("SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "REVIEW.md", "EVIDENCE.md"):
         src = os.path.join(tpl, f)
         open(os.path.join(d, f), "w").write(open(src).read().replace("<S-id>", name) if os.path.exists(src) else f"# {f}\n")
     index_line(f"| {name} | small | small/{name}/SUMMARY.md | validating |"); print(f"project folder: {d}"); return d
 
 def project_full(slug):
     name = datetime.now().strftime("%Y-%m-%d") + "-" + slug; d = os.path.join(PROJECTS_DIR, "full", name)
-    for sub in ("specs", "research", "tests/runs", "review", "_work"): os.makedirs(os.path.join(d, sub), exist_ok=True)
+    for sub in ("specs", "research", "tests/runs", "review", "_work", "evidence"): os.makedirs(os.path.join(d, sub), exist_ok=True)
     for f in ("README.md", "00_HANDOFF.md", "01_DISCOVERY.md", "02_DECISIONS.md", "03_SOURCES.md", "04_PLAN.md",
-              "06_DESIGN_CONTRACT.md", "08_TEST_PLAN.md", "09_TRACKER.md", "10_AUDIT.md"):
+              "06_DESIGN_CONTRACT.md", "08_TEST_PLAN.md", "09_TRACKER.md", "10_AUDIT.md", "EVIDENCE.md"):
         p = os.path.join(d, f)
         if not os.path.exists(p): open(p, "w").write(f"# {f[:-3]}: {slug}\nStatus: not started   Last updated: {iso(now())}\n")
     index_line(f"| {name} | full | full/{name}/README.md | discovery |"); print(f"project folder: {d}")
@@ -269,6 +304,12 @@ if __name__ == "__main__":
     elif cmd == "update":
         if len(a) < 2: sys.exit(__doc__)
         update(a[0], a[1:])
+    elif cmd == "evidence":
+        command = None
+        if "--" in a: i = a.index("--"); command = " ".join(a[i + 1:]); del a[i:]
+        role = opt("--role", os.environ.get("WT_ROLE", "unknown")); note = opt("--note")
+        if len(a) < 2 or (command is None and note is None): sys.exit(__doc__)
+        evidence(a[0], " ".join(a[1:]), command, note, role)
     elif cmd == "sync-kit":
         if not a: sys.exit(__doc__)
         sync_kit(a[0])

@@ -26,7 +26,11 @@ Act as a **staff software engineer** reviewing PRs (or a plan). Look for usabili
 ## 3. Re-review rounds
 For each earlier finding: resolved with `Fixed in <sha>` → check it really is fixed, else reopen with why; `Not changing: <reason>` → accept or argue; open but acceptable → resolve it. New issues get the next R-numbers. New verdict comment for round n+1.
 
-## 4. Rules
+## 4. Evidence
+- Every finding cites its evidence (a command you ran, logged with `wt.py evidence … --role Reviewer`, or a file:line `--note`) and its E-id.
+- Check that the PR's claims cite E-ids with quoted output; spot-check one key E-id by re-running it at the head SHA. A claim without evidence is a P2 finding (UNVERIFIED).
+
+## 5. Rules
 - **APPROVED** = no open P1s and every P2 fixed or deferred with Doug's OK. Priorities: P1 must fix before merge; P2 should fix; P3 optional.
 - Never write code, push, approve on GitHub, or merge. Never write the phrase `human approval` (reserved for Doug).
 - End every comment with `— Claude Reviewer (AI)` ([GITHUB_MARKERS](GITHUB_MARKERS.md)).

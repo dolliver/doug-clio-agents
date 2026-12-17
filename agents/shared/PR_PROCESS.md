@@ -25,6 +25,7 @@ gh pr create --title "fix(scope): <subject>" --body-file /tmp/pr_body.md
    - Open with 1–3 plain sentences: the bigger goal, then this PR's piece of it (and what's left for other PRs).
    - **Say it, don't reference it:** state what a decision *was* and why, never "per D4".
    - **Banned in the body** (they go in the AI reviewer guide): decision IDs, review finding IDs (`R-…`), step/batch labels, initiative or tracker file names, reviewer verdict references, local paths.
+   - **"How it was verified" cites E-ids and quotes the key output** (the evidence folder isn't in the repo). The AI reviewer guide and Engineering details map every claim to E-ids ([EVIDENCE](EVIDENCE.md)).
    - The test: could a lead who has never seen this issue understand what changed, why, the impact and the risk?
    - Check before posting (must print nothing, minus false positives such as `S3`): `grep -nE '/Users/|/home/|\b(D-?[0-9]+[a-z]?|R-[0-9A-Z-]+|P[0-9]-[A-Z][0-9])\b' /tmp/pr_body.md`
 5. **Immediately** after raising it, before waiting for CI, post both comments, each ending with the signature ([GITHUB_MARKERS](GITHUB_MARKERS.md)):

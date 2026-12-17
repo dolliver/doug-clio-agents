@@ -4,6 +4,7 @@ Back to [AGENTS.md](../../AGENTS.md). This is the single place for the decision 
 
 - **Engage Doug as soon as a decision is needed.** Don't batch decisions for later; keep working in parallel on everything that doesn't depend on the answer; unblock the dependent work the moment he answers.
 - **Decision template (5 parts, one numbered decision per block):** the problem in plain words · why it matters now · the options, lettered · trade-offs/risks per option · a recommendation. So Doug can answer "3b". Never a bare table or a one-line question; a table may summarise only after the explanations. Small tasks use the same parts in a shorter message. Template: [templates/DECISION.md](../templates/DECISION.md).
+- **Every option and recommendation cites evidence** (E-ids, [EVIDENCE](EVIDENCE.md)): "Recommend: b (E3, E5)". Unbacked claims are marked UNVERIFIED and can't carry a recommendation.
 - **The recommendation considers letting go.** When the evidence shows a small or uncertain payoff, or a risk or complexity that outweighs it, say so unprompted with the numbers and make "park" or "drop" the recommended option. Stop sunk-cost work early.
 - **Keep the pending list visible:** in every status reply ("Pending on Doug") and, in full-project mode, in the tracker.
 - **Number every decision and record it:** small task → the chat list (`D1: b, because …`) and the AI reviewer guide; full project → `02_DECISIONS.md` and `09_TRACKER.md` with his choice and reason.
@@ -15,7 +16,7 @@ D1. <problem in plain words>
 Why now: <one line>
 Options: a) … b) … c) park
 Trade-offs: a) … b) … c) …
-Recommend: a, because <one line, with numbers if any>.
+Recommend: a, because <one line, with numbers if any> (E<n>, E<m>).
 ```
 ## Full form (full project, canonical layout)
 ```

@@ -29,7 +29,7 @@ Back to [AGENTS.md](../../AGENTS.md). Roles: **Claude Developer** (checks before
 ## Testing: run it, don't just plan it
 1. **Automate first.** Unit/integration tests via pytest; API cases from the shell against the worktree's port ([PROJECT_SETUP §4](../PROJECT_SETUP.md)); data from fixtures or seed scripts, not by hand.
 2. **Doug only where automation can't** (a login, a secret): stop at that step, say what's needed, continue right after.
-3. **Report with evidence:** what ran (command), result (pass / fail / blocked), output snippet. No evidence = "not verified", never "passed".
+3. **Report with evidence** (E-ids via `wt.py evidence`, [EVIDENCE](EVIDENCE.md)): what ran (command), result (pass / fail / blocked), output snippet. No evidence = "not verified", never "passed".
 4. **Coverage in the code, not only in the run:** each PR adds or extends the tests that keep covering the behaviour in CI.
 5. Check for **regressions** in neighbouring use cases and list the risks.
 6. Cover edge cases next to the fix (empty, None, boundary, other tenant, DST day), not the whole world.

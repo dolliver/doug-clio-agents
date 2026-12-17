@@ -6,7 +6,7 @@ Back to [SMALL_TASK](SMALL_TASK.md). Target: ~25 min per issue. Main Session per
 |---|---|---|---|---|
 | 0 | Master: `wt-up <issue> <slug> --owner S<n>` (lease + worktree + server + project folder); write BRIEF.md; INDEX.md line; Doug opens the tab | Master | 2 min | lease row + session running |
 | 1 | Read issue + code path on `origin/main` | Researcher | 3 min | file:line of the suspect |
-| 2 | Reproduce with a failing test; impact; **Pending: D1 fix now?** | Tester | 3–5 min | REAL/NOT + evidence |
+| 2 | Reproduce with a failing test (`wt.py evidence`); impact; **Pending: D1 fix now? (E-ids)** | Tester | 3–5 min | REAL/NOT + evidence |
 | 3 | (after ack) test → fix → full suite + lint ([PROJECT_SETUP §5](../PROJECT_SETUP.md)) | Developer | 10 min | green, diff small |
 | 4 | Smoke on the worktree's port ([PROJECT_SETUP §4](../PROJECT_SETUP.md)) if it's an API change | Tester | 2 min | response shown |
 | 5 | `git fetch origin && git rebase origin/main`, re-run tests + lint; push; PR body + `## AI reviewer guide` + `## Engineering details`; `## Ready for review (round 1)` | Developer | 3 min | PR URL, signed posts |
@@ -15,7 +15,7 @@ Back to [SMALL_TASK](SMALL_TASK.md). Target: ~25 min per issue. Main Session per
 | 8 | `wt-down <issue>` (LEDGER row released); final STATUS.md | Main Session | 1 min | lease released |
 
 **Minimal ceremony checklist (never skip):**
-- [ ] Mode gate asked · [ ] reproduced + impact + ack · [ ] own worktree, port, DB · [ ] failing test first
+- [ ] every claim logged with `wt.py evidence` and cited by E-id ([EVIDENCE](../shared/EVIDENCE.md)) · [ ] Mode gate asked · [ ] reproduced + impact + ack · [ ] own worktree, port, DB · [ ] failing test first
 - [ ] rebased on `origin/main`, conflicts understood · [ ] full suite + ruff green, output kept · [ ] PR body (leader level) · [ ] AI reviewer guide · [ ] Engineering details
 - [ ] project folder files filled as you go (SUMMARY, FINDINGS, TEST_PLAN, REVIEW; 2 min each) · [ ] every post signed `— Claude <Role> (AI)` · [ ] fresh Reviewer APPROVED · [ ] Doug's ack before merge · [ ] server stopped, lease released
 

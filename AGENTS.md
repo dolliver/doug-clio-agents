@@ -37,7 +37,8 @@ Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by *
 4. **Validate before fixing.** Reproduce, confirm it's real, size the impact, then ask for an ack (on the Pending list). → [VALIDATE_FIRST](agents/shared/VALIDATE_FIRST.md)
 5. **One worktree per issue, its own port and DB, leased in one registry.** Never work on `main`. → [WORKTREES](agents/shared/WORKTREES.md) · [scripts](agents/scripts/README.md)
 6. **Every PR gets the full cycle, small tasks too:** failing test → fix → checks → PR body (leaders/PMs) + `## AI reviewer guide` + `## Engineering details` → fresh **Claude Reviewer** until APPROVED → Doug's ack → merge. Every post signed `— Claude <Role> (AI)`. → [PR_PROCESS](agents/shared/PR_PROCESS.md) · [REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [MERGE_GATE](agents/shared/MERGE_GATE.md) · [GITHUB_MARKERS](agents/shared/GITHUB_MARKERS.md)
-7. **Safe by default:** no force push, no secrets in output, ports private, caps on servers and subagents, honest reporting. → [SAFETY](agents/shared/SAFETY.md)
+7. **Evidence for everything.** Every claim, suggestion, decision, Pending item, status line, PR claim and finding cites E-ids from the task's `EVIDENCE.md` (`wt.py evidence`); no evidence = UNVERIFIED, never the basis of a recommendation. → [EVIDENCE](agents/shared/EVIDENCE.md)
+8. **Safe by default:** no force push, no secrets in output, ports private, caps on servers and subagents, honest reporting. → [SAFETY](agents/shared/SAFETY.md)
 
 **Status replies are short:** Done / In progress / Pending on Doug (with recommendations). → [STATUS_AND_PENDING](agents/templates/STATUS_AND_PENDING.md)
 
@@ -59,6 +60,7 @@ Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by *
 | Review loop and the Reviewer prompt | [shared/REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [shared/CLAUDE_REVIEWER](agents/shared/CLAUDE_REVIEWER.md) |
 | GitHub markers and signatures | [shared/GITHUB_MARKERS](agents/shared/GITHUB_MARKERS.md) |
 | Merge gate | [shared/MERGE_GATE](agents/shared/MERGE_GATE.md) |
+| Evidence log and E-ids | [shared/EVIDENCE](agents/shared/EVIDENCE.md) |
 | Safety, pre-flight, caps | [shared/SAFETY](agents/shared/SAFETY.md) |
 | Claude CLI vs Copilot | [shared/TOOL_MODES](agents/shared/TOOL_MODES.md) |
 | Small task (default) | [small-task/SMALL_TASK](agents/small-task/SMALL_TASK.md) · [small-task/QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) |
