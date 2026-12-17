@@ -17,6 +17,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   CLAUDE.md                                  one line: @AGENTS.md (Claude Code import)
   README.md                                  GitHub landing page: what, install, start
   agents/CHANGES_FROM_ORIGINAL.md           KEPT / ADJUSTED / REMOVED vs the original setup
+  agents/KICKOFF_PROMPT.md                   prompt to paste into the first (Master) session
   agents/PROJECT_SETUP.md                    ⚠️ the only project-specific file: build, run, API, tests, wt overrides
   agents/README.md                           this file: summary, tree, install, start
   agents/full-project/DISCOVERY.md           discovery phase
@@ -56,6 +57,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/DECISION.md               5-part decision
   agents/templates/ENGINEERING_DETAILS.md    comment 2 (engineering)
   agents/templates/HANDOFF.md                full project: live hand-over
+  agents/templates/INBOX.md                  INBOX format and rules
   agents/templates/MASTER_BOARD.md           Master board
   agents/templates/PR_BODY.md                PR body (leader/PM level)
   agents/templates/REVIEW_REQUEST.md         whole prompt for a fresh Reviewer
@@ -66,7 +68,8 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/TRACKER.md                full project: full record
 
 /workspaces/wt/   (runtime side: outside every checkout, never committed)
-  _control/leases.json                     lease registry (wt-up / wt-down / wt-status)
+  _control/leases.json                     machine registry (only wt.py writes it)
+  _control/LEDGER.md                       THE coordination file: Master + session ids, leases, ports, PIDs, subagents, status
   _control/BOARD.md                        Master board
   _control/projects/INDEX.md               one line per task/project
   _control/projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW
@@ -74,6 +77,8 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   _control/sessions/<S-id>/BRIEF.md        Master → session
   _control/sessions/<S-id>/STATUS.md       session → Master
   _control/sessions/<S-id>/DECISIONS.md    Doug's answers
+  _control/sessions/<S-id>/INBOX.md        append-only messages to that session
+  _control/sessions/MASTER/INBOX.md        messages to the Master
   <issue>/                                 worktree: own branch, venv, .wt/dev.db, server on :8001, :8002 …
 ```
 
@@ -89,6 +94,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [CLAUDE.md](../CLAUDE.md) | one line: @AGENTS.md (Claude Code import) |
 | [README.md](../README.md) | GitHub landing page: what, install, start |
 | [agents/CHANGES_FROM_ORIGINAL.md](../agents/CHANGES_FROM_ORIGINAL.md) | KEPT / ADJUSTED / REMOVED vs the original setup |
+| [agents/KICKOFF_PROMPT.md](../agents/KICKOFF_PROMPT.md) | prompt to paste into the first (Master) session |
 | [agents/PROJECT_SETUP.md](../agents/PROJECT_SETUP.md) | ⚠️ the only project-specific file: build, run, API, tests, wt overrides |
 | [agents/README.md](../agents/README.md) | this file: summary, tree, install, start |
 | [agents/full-project/DISCOVERY.md](../agents/full-project/DISCOVERY.md) | discovery phase |
@@ -128,6 +134,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/templates/DECISION.md](../agents/templates/DECISION.md) | 5-part decision |
 | [agents/templates/ENGINEERING_DETAILS.md](../agents/templates/ENGINEERING_DETAILS.md) | comment 2 (engineering) |
 | [agents/templates/HANDOFF.md](../agents/templates/HANDOFF.md) | full project: live hand-over |
+| [agents/templates/INBOX.md](../agents/templates/INBOX.md) | INBOX format and rules |
 | [agents/templates/MASTER_BOARD.md](../agents/templates/MASTER_BOARD.md) | Master board |
 | [agents/templates/PR_BODY.md](../agents/templates/PR_BODY.md) | PR body (leader/PM level) |
 | [agents/templates/REVIEW_REQUEST.md](../agents/templates/REVIEW_REQUEST.md) | whole prompt for a fresh Reviewer |

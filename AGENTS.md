@@ -9,6 +9,7 @@ Every new session, subagent and Copilot chat, before any work:
    - **Developer / Tester / Researcher:** your brief, plus [CHECKS_AND_TESTS](agents/shared/CHECKS_AND_TESTS.md) and [SAFETY](agents/shared/SAFETY.md)
 4. In a session: read your `BRIEF.md`, `STATUS.md` and `DECISIONS.md` in `/workspaces/wt/_control/sessions/<id>/`.
 5. Confirm in one line: `Read: … | Role: … | Mode: …`.
+6. Register in the LEDGER and find your peers: `agents/scripts/wt.py register-session --master` or `register-session <S-id>`; read `/workspaces/wt/_control/LEDGER.md`. Check your INBOX (`sessions/<S-id>/INBOX.md`, Master: `sessions/MASTER/INBOX.md`) at every stage boundary ([SESSIONS](agents/shared/SESSIONS.md)).
 
 **If Doug says the instructions changed:** re-read AGENTS.md and the changed file before continuing (in a worktree, after `agents/scripts/wt-sync-kit`).
 
@@ -27,7 +28,7 @@ Lost? Reread this file, then [agents/README.md](agents/README.md) and [INTERVIEW
 1. **Claude Master Orchestrator**: the first session, in the main checkout. Triages issues, keeps the board and the Pending-on-Doug list across sessions, starts one Main Session per topic. Never does task work.
 2. **Claude Main Session**: one per issue, in its own worktree, port and DB. Owns the issue end to end, runs its own subagents, reports via STATUS.md. Never starts other sessions.
 3. **Subagents**: Claude Researcher, Tester, Developer, Reviewer (fresh context), Merge helper ([ROLES](agents/shared/ROLES.md)).
-Coordination is files in `/workspaces/wt/_control/` (outside the repo): leases, board, session briefs and status, and **`projects/`**: one short artefact folder per task (summary, findings, test plan, reviews), so the work leaves organised evidence.
+Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by **`LEDGER.md`** (Master and session ids, worktrees, ports, PIDs, subagents, status), plus INBOX files per session, leases, board, session briefs and status, and **`projects/`**: one short artefact folder per task (summary, findings, test plan, reviews), so the work leaves organised evidence.
 
 ## The rules that matter most
 1. **Mode gate first.** "Small task or full project?" plus a one-line trade-off. **Recommend small task** (the default). → [SMALL_TASK](agents/small-task/SMALL_TASK.md) · [QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) · [FULL_PROJECT](agents/full-project/FULL_PROJECT.md)
@@ -63,7 +64,7 @@ Coordination is files in `/workspaces/wt/_control/` (outside the repo): leases, 
 | Small task (default) | [small-task/SMALL_TASK](agents/small-task/SMALL_TASK.md) · [small-task/QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) |
 | Full project | [FULL_PROJECT](agents/full-project/FULL_PROJECT.md) · [DISCOVERY](agents/full-project/DISCOVERY.md) · [PLAN_IMPLEMENT](agents/full-project/PLAN_IMPLEMENT.md) |
 | Project artefacts | small: [SUMMARY](agents/templates/small-task/SUMMARY.md) · [FINDINGS](agents/templates/small-task/FINDINGS.md) · [TEST_PLAN](agents/templates/small-task/TEST_PLAN.md) · [REVIEW](agents/templates/small-task/REVIEW.md) · full: [FULL_PROJECT_SKELETON](agents/templates/FULL_PROJECT_SKELETON.md) |
-| Templates | [PR_BODY](agents/templates/PR_BODY.md) · [AI_REVIEWER_GUIDE](agents/templates/AI_REVIEWER_GUIDE.md) · [ENGINEERING_DETAILS](agents/templates/ENGINEERING_DETAILS.md) · [REVIEW_REQUEST](agents/templates/REVIEW_REQUEST.md) · [SUBAGENT_BRIEF](agents/templates/SUBAGENT_BRIEF.md) · [DECISION](agents/templates/DECISION.md) · [STATUS_AND_PENDING](agents/templates/STATUS_AND_PENDING.md) · [SESSION_BRIEF](agents/templates/SESSION_BRIEF.md) · [SESSION_STATUS](agents/templates/SESSION_STATUS.md) · [MASTER_BOARD](agents/templates/MASTER_BOARD.md) · [HANDOFF](agents/templates/HANDOFF.md) · [TRACKER](agents/templates/TRACKER.md) |
+| Templates | [INBOX](agents/templates/INBOX.md) · [PR_BODY](agents/templates/PR_BODY.md) · [AI_REVIEWER_GUIDE](agents/templates/AI_REVIEWER_GUIDE.md) · [ENGINEERING_DETAILS](agents/templates/ENGINEERING_DETAILS.md) · [REVIEW_REQUEST](agents/templates/REVIEW_REQUEST.md) · [SUBAGENT_BRIEF](agents/templates/SUBAGENT_BRIEF.md) · [DECISION](agents/templates/DECISION.md) · [STATUS_AND_PENDING](agents/templates/STATUS_AND_PENDING.md) · [SESSION_BRIEF](agents/templates/SESSION_BRIEF.md) · [SESSION_STATUS](agents/templates/SESSION_STATUS.md) · [MASTER_BOARD](agents/templates/MASTER_BOARD.md) · [HANDOFF](agents/templates/HANDOFF.md) · [TRACKER](agents/templates/TRACKER.md) |
 
 ## Precedence
 The repo's own rules (`CONTRIBUTING.md`, PR template, lint and test config) win over this kit for that repo. Where this kit says "Doug", read "the human driving the session".

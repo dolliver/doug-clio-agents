@@ -13,4 +13,5 @@ Pending on Doug:
 1. <5-part compact decision with recommendation>
 New topics for the Master: <e.g. sibling bug at file:line, suggest a new session>
 Next step: <exact next action>
+(Also: `wt.py update <S-id> status=… subagents=… pr=…` so the LEDGER matches; ping `MASTER` via `wt.py inbox` for anything it must act on.)
 ```

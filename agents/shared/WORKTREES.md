@@ -19,14 +19,14 @@ Back to [AGENTS.md](../../AGENTS.md). Scripts → [agents/scripts/](../scripts/R
 - A new worktree doesn't contain git-ignored or excluded files: `wt-up` copies `.env` and the agent kit (`AGENTS.md`, `CLAUDE.md`, `agents/`, Copilot files) from the main checkout. Never commit or print `.env`.
 
 ## The lease registry: one file
-**`/workspaces/wt/_control/leases.json`** (`CONTROL_DIR`), printed as a table by `wt-status`. Why there: it sits **outside every checkout**, so it can never be committed or pollute a diff, every session and worktree sees the same file, and it survives worktree removal. The same folder holds the Master board and session files ([SESSIONS](SESSIONS.md)). One row per worktree:
+**`/workspaces/wt/_control/leases.json`** (`CONTROL_DIR`), rendered as **`/workspaces/wt/_control/LEDGER.md`** on every change and printed by `wt-status`. Why there: it sits **outside every checkout**, so it can never be committed or pollute a diff, every session and worktree sees the same file, and it survives worktree removal. The same folder holds the Master board and session files ([SESSIONS](SESSIONS.md)). One row per worktree:
 `issue · branch · path · port · db · pid · owner (e.g. S2 / Developer 1) · status (leased | running | in review | merged | released) · started · expires`
 Rules:
 1. **Take a lease before creating a worktree:** next free port (not leased and not listening), write the row. `wt-up` does it.
 2. **Update the PID** whenever the server starts or stops.
 3. **Never reuse a port that is still leased.** Leases expire after 4 h without renewal (`wt-up` again renews); an expired row is released only by `wt-down`, never by hand-editing.
 4. **Clean-up:** kill the PID, `git worktree remove`, delete the branch if merged, release the row. `wt-down <issue>`; `wt-down --all` is the kill switch.
-5. The Master reads the registry (via `wt-status`) for the board. Status changes (in review, merged) are set with `wt-status --set <issue> <status>`.
+5. The Master reads the LEDGER (via `wt-status`) for the board. Status, PR and running subagents are set with `wt.py update <issue|S-id> status=… pr=… subagents=…` (or `wt-status --set <issue> <status>`). Session ids are added with `wt.py register-session` ([SESSIONS](SESSIONS.md)).
 6. Never remove a worktree with uncommitted or unpushed work without asking Doug (`wt-down` refuses unless `--force`).
 
 ## Instruction changes reach running worktrees

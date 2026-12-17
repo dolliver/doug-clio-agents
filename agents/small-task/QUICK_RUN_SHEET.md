@@ -12,11 +12,11 @@ Back to [SMALL_TASK](SMALL_TASK.md). Target: ~25 min per issue. Main Session per
 | 5 | `git fetch origin && git rebase origin/main`, re-run tests + lint; push; PR body + `## AI reviewer guide` + `## Engineering details`; `## Ready for review (round 1)` | Developer | 3 min | PR URL, signed posts |
 | 6 | Fresh Claude Reviewer round 1 (round 2 only if CHANGES REQUESTED) | Reviewer | 3–5 min | verdict comment |
 | 7 | Table for Doug → ack → merge; `wt-status --set <issue> merged` | Doug / Merge helper | 1 min | merged, main green |
-| 8 | `wt-down <issue>`; final STATUS.md | Main Session | 1 min | lease released |
+| 8 | `wt-down <issue>` (LEDGER row released); final STATUS.md | Main Session | 1 min | lease released |
 
 **Minimal ceremony checklist (never skip):**
 - [ ] Mode gate asked · [ ] reproduced + impact + ack · [ ] own worktree, port, DB · [ ] failing test first
 - [ ] rebased on `origin/main`, conflicts understood · [ ] full suite + ruff green, output kept · [ ] PR body (leader level) · [ ] AI reviewer guide · [ ] Engineering details
 - [ ] project folder files filled as you go (SUMMARY, FINDINGS, TEST_PLAN, REVIEW; 2 min each) · [ ] every post signed `— Claude <Role> (AI)` · [ ] fresh Reviewer APPROVED · [ ] Doug's ack before merge · [ ] server stopped, lease released
 
-**Parallel:** while steps 5–7 run for issue A, the Master starts issue B's session (step 0) and its Tester reproduces (step 2). Edited the kit mid-run? `wt-sync-kit --all`, then tell the sessions to re-read. After any merge, re-check our open PRs for conflicts ([PR_PROCESS](../shared/PR_PROCESS.md)). Caps: 3 running servers, ~4 subagents ([SAFETY](../shared/SAFETY.md)).
+**Parallel:** while steps 5–7 run for issue A, the Master starts issue B's session (step 0) and its Tester reproduces (step 2). **Every stage boundary:** `wt.py update <S-id> status=… subagents=…`, check your INBOX, ping `MASTER` if needed. Edited the kit mid-run? `wt-sync-kit --all`, then tell the sessions to re-read. After any merge, re-check our open PRs for conflicts ([PR_PROCESS](../shared/PR_PROCESS.md)). Caps: 3 running servers, ~4 subagents ([SAFETY](../shared/SAFETY.md)).
