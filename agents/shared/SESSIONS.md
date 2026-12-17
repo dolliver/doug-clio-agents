@@ -14,9 +14,6 @@ All runtime coordination lives in **one shared place outside every checkout**, `
 /workspaces/wt/_control/
   leases.json              machine registry: Master, sessions, leases (only wt.py writes it)
   LEDGER.md                THE coordination file, regenerated from leases.json on every change (wt-status prints it)
-  projects/INDEX.md        one line per task/project (Master keeps it)
-  projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE.md + evidence/ (created by wt-up)
-  projects/full/<date>-<slug>/              full initiative folder (wt-project full)
   BOARD.md                 Master board (template: templates/MASTER_BOARD.md); only the Master writes it
   sessions/<id>/BRIEF.md       written by the Master   (template: templates/SESSION_BRIEF.md)
   sessions/<id>/STATUS.md      written by the Main Session after every meaningful step (template: templates/SESSION_STATUS.md)
@@ -24,7 +21,9 @@ All runtime coordination lives in **one shared place outside every checkout**, `
   sessions/<id>/INBOX.md       append-only messages to that session (wt.py inbox; template: templates/INBOX.md)
   sessions/MASTER/INBOX.md     messages to the Master
 /workspaces/wt/<issue>/    the worktrees (own branch, port, DB, venv)
+/workspaces/<repo>/projects/   task artefacts, in the MAIN checkout (git-excluded): INDEX.md, small/<S-id>--wt-<dir>--<branch>/, full/<date>-<slug>--<branch>/
 ```
+Why projects sit in the main checkout: every task's files are visible in one place in the editor; `.git/info/exclude` (shared by all worktrees) keeps them out of every commit.
 - **Session id:** `S<n>-issue-<nn>-<slug>`, e.g. `S1-issue-02-tenant-leak`. It's on the brief's first line, in the tab name and in every STATUS.md.
 
 ## The LEDGER and session ids

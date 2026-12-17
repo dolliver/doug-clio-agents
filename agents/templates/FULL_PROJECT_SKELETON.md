@@ -2,7 +2,7 @@
 
 Back to [FULL_PROJECT](../full-project/FULL_PROJECT.md). Created by `agents/scripts/wt-project full <slug>`. Kept for real projects; not expected in the interview.
 ```
-/workspaces/wt/_control/projects/full/<YYYY-MM-DD>-<slug>/
+/workspaces/<repo>/projects/full/<YYYY-MM-DD>-<slug>--<branch>/     (main checkout, git-excluded)
   README.md  00_HANDOFF.md  01_DISCOVERY.md  02_DECISIONS.md  03_SOURCES.md  04_PLAN.md
   06_DESIGN_CONTRACT.md  08_TEST_PLAN.md  09_TRACKER.md  10_AUDIT.md
   EVIDENCE.md

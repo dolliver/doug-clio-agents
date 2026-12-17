@@ -69,13 +69,15 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/SUBAGENT_BRIEF.md         brief for any subagent
   agents/templates/TRACKER.md                full project: full record
 
+/workspaces/<repo>/projects/   (in the MAIN checkout, git-excluded via .git/info/exclude, never committed)
+  INDEX.md                                 one line per task/project: folder link + LEDGER row
+  small/<S-id>--wt-<dir>--<branch>/        e.g. S1-issue-02-tenant-leak--wt-02--fix-02-tenant-leak/: SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE.md, evidence/
+  full/<date>-<slug>--<branch>/            full initiative folder (kept, not used today)
+
 /workspaces/wt/   (runtime side: outside every checkout, never committed)
   _control/leases.json                     machine registry (only wt.py writes it)
   _control/LEDGER.md                       THE coordination file: Master + session ids, leases, ports, PIDs, subagents, status
   _control/BOARD.md                        Master board
-  _control/projects/INDEX.md               one line per task/project
-  _control/projects/small/<S-id>-issue-<n>-<slug>/   SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE.md, evidence/
-  _control/projects/full/<date>-<slug>/    full initiative folder (kept, not used today)
   _control/sessions/<S-id>/BRIEF.md        Master → session
   _control/sessions/<S-id>/STATUS.md       session → Master
   _control/sessions/<S-id>/DECISIONS.md    Doug's answers

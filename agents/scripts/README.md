@@ -1,12 +1,12 @@
 # Worktree scripts
 
-Back to [WORKTREES](../shared/WORKTREES.md). Plain bash + Python 3 standard library; no installs. Registry: `/workspaces/wt/_control/leases.json`. Locations are two variables: `WT_ROOT` (worktrees, default `/workspaces/wt`) and `CONTROL_DIR` (runtime channel, default `$WT_ROOT/_control`), `PROJECTS_DIR` (artefacts, default `$CONTROL_DIR/projects`).
+Back to [WORKTREES](../shared/WORKTREES.md). Plain bash + Python 3 standard library; no installs. Registry: `/workspaces/wt/_control/leases.json`. Locations are two variables: `WT_ROOT` (worktrees, default `/workspaces/wt`) and `CONTROL_DIR` (runtime channel, default `$WT_ROOT/_control`), `PROJECTS_DIR` (artefacts, default `<main checkout>/projects/`, detected from `git worktree list` and added to `.git/info/exclude`).
 
 | Command | Does |
 |---|---|
 | `agents/scripts/wt-up <issue> [slug] [--owner S2/Developer1] [--no-server]` | lease next free port, create `/workspaces/wt/<issue>` on `fix/<issue>-<slug>` from `origin/main`, venv + install, start the server on its port with its own DB, record the PID |
 | `agents/scripts/wt-down <issue> [--force]` · `wt-down --all` | kill the server, remove the worktree, delete the branch if merged, release the lease. `--all` = kill switch |
-| `agents/scripts/wt-project small <issue> <slug> [--owner S2]` · `wt-project full <slug>` | create a small-task folder (wt-up does it automatically) or a full-project skeleton under `$PROJECTS_DIR`, and add a line to `INDEX.md` |
+| `agents/scripts/wt-project small <issue> <slug> [--owner S2]` · `wt-project full <slug>` | create a small-task folder (wt-up does it automatically) or a full-project skeleton under `<main checkout>/projects/` (works from any worktree), and add a line to `INDEX.md` |
 | `agents/scripts/wt-sync-kit <issue>` · `--all` | re-copy kit files from the main checkout into existing worktrees; then tell sessions to re-read |
 | `agents/scripts/wt.py register-session <S-id>\|--master [--id <id>] [--tab <name>]` | record the Claude session id in the LEDGER (auto-detect from the newest transcript for the cwd: best-effort) |
 | `agents/scripts/wt.py update <issue\|S-id> key=value …` | set mode, pr, subagents, status, owner; refreshes "last update" |

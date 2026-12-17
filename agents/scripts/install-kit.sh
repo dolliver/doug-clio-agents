@@ -39,5 +39,5 @@ grep -qx "@AGENTS.md" "$TARGET/CLAUDE.md" && [ "$(wc -l < "$TARGET/CLAUDE.md")" 
 copilot
 if [ ! -e "$TARGET/.github/prompts" ]; then cp -R "$KIT/.github/prompts" "$TARGET/.github/prompts"; exclude ".github/prompts/"; fi
 if [ ! -e "$TARGET/.claude/settings.json" ]; then mkdir -p "$TARGET/.claude"; cp "$KIT/.claude/settings.json" "$TARGET/.claude/settings.json"; exclude ".claude/settings.json"; echo "added .claude/settings.json (optional; delete if unwanted)"; fi
-for p in .env .wt/ "*.db" .venv/; do exclude "$p"; done
+for p in .env .wt/ "*.db" .venv/ projects/; do exclude "$p"; done   # projects/ = task artefacts in the main checkout, never committed
 echo "Repo-level install done. Hidden from commits via $EXCLUDE (files that already existed and were appended to are NOT hidden; review them)."

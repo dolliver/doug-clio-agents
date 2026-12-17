@@ -28,7 +28,7 @@ Lost? Reread this file, then [agents/README.md](agents/README.md) and [INTERVIEW
 1. **Claude Master Orchestrator**: the first session, in the main checkout. Triages issues, keeps the board and the Pending-on-Doug list across sessions, starts one Main Session per topic. Never does task work.
 2. **Claude Main Session**: one per issue, in its own worktree, port and DB. Owns the issue end to end, runs its own subagents, reports via STATUS.md. Never starts other sessions.
 3. **Subagents**: Claude Researcher, Tester, Developer, Reviewer (fresh context), Merge helper ([ROLES](agents/shared/ROLES.md)).
-Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by **`LEDGER.md`** (Master and session ids, worktrees, ports, PIDs, subagents, status), plus INBOX files per session, leases, board, session briefs and status, and **`projects/`**: one short artefact folder per task (summary, findings, test plan, reviews), so the work leaves organised evidence.
+Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by **`LEDGER.md`** (Master and session ids, worktrees, ports, PIDs, subagents, status), plus INBOX files per session, leases, board, session briefs and status. Task artefacts live in the **main checkout's `projects/`** (git-excluded): one folder per task named after its S-id, worktree and branch (summary, findings, test plan, reviews, evidence), all visible in one place.
 
 ## The rules that matter most
 1. **Mode gate first.** "Small task or full project?" plus a one-line trade-off. **Recommend small task** (the default). → [SMALL_TASK](agents/small-task/SMALL_TASK.md) · [QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) · [FULL_PROJECT](agents/full-project/FULL_PROJECT.md)

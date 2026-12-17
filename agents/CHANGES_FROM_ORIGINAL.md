@@ -94,7 +94,7 @@ Back to [AGENTS.md](../AGENTS.md).
 - Decisions log → STATUS/DECISIONS files or tracker
 - Discovery research context → generic, legal-tech focus
 - Plan specs for a cheaper model → specs for a no-context Developer
-- Initiative folder location → repo docs/ or _control/
+- Initiative folder location → main checkout projects/ (git-excluded), named <S-id>--wt-<dir>--<branch>
 - Memory/instructions single source → AGENTS.md + CLAUDE.md import + Copilot file
 - Timeboxes → explicit per step
 - Validate before fixing → explicit step with ack

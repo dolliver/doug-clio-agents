@@ -5,7 +5,7 @@ Back to [AGENTS.md](../../AGENTS.md).
 **Rule:** every claim cites evidence. Every suggestion, decision (D-n), Pending on Doug item, status line, PR claim and Reviewer finding cites E-ids, e.g. "Recommend 2b (E3, E5)". A claim without evidence is marked **UNVERIFIED** and can't be the basis of a recommendation.
 
 ## Where
-The task's project folder (outside the repo): `/workspaces/wt/_control/projects/small/<S-id>-…/EVIDENCE.md` + `evidence/` (full projects: `projects/full/<slug>/EVIDENCE.md` + `evidence/`). `wt-up` and `wt-project` create both. Template: [templates/small-task/EVIDENCE.md](../templates/small-task/EVIDENCE.md).
+The task's project folder in the main checkout (git-excluded): `/workspaces/<repo>/projects/small/<S-id>--wt-…/EVIDENCE.md` + `evidence/` (full projects: `projects/full/<date>-<slug>--<branch>/`). The helper finds it from inside any worktree. `wt-up` and `wt-project` create both. Template: [templates/small-task/EVIDENCE.md](../templates/small-task/EVIDENCE.md).
 
 ## What gets logged
 Bug reproduced · impact estimate · root cause · test passed/failed · lint · review finding · conflict resolved · perf number · API response. Each entry: id (E1, E2 …), timestamp, role, branch@SHA, the claim, the exact command, result (exit code), trimmed output with the full output in `evidence/E<n>-<slug>.txt`.

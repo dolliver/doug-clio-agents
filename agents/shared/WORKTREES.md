@@ -29,6 +29,9 @@ Rules:
 5. The Master reads the LEDGER (via `wt-status`) for the board. Status, PR and running subagents are set with `wt.py update <issue|S-id> status=… pr=… subagents=…` (or `wt-status --set <issue> <status>`). Session ids are added with `wt.py register-session` ([SESSIONS](SESSIONS.md)).
 6. Never remove a worktree with uncommitted or unpushed work without asking Doug (`wt-down` refuses unless `--force`).
 
+## Project folders (artefacts)
+Each task's files (SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE) live in the **main checkout** at `projects/small/<S-id>--wt-<dir>--<branch>/`, so all projects show in one place; `wt-up` creates it, and `wt.py evidence` writes to it from inside any worktree. `projects/` is in `.git/info/exclude`: **never `git add` it, never in a fix PR.** To keep them at the end: copy them out, or commit them on a separate `docs/` branch if the interviewer wants.
+
 ## Instruction changes reach running worktrees
 The kit in each worktree is a copy. After editing any kit file in the main checkout: `agents/scripts/wt-sync-kit <issue>` (or `--all`) re-copies it into existing worktrees (never over files the repo tracks). Then tell each session: "instructions changed: re-read AGENTS.md and <file>".
 

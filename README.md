@@ -17,6 +17,7 @@ git clone https://github.com/<owner>/doug-clio-agents
 - **Why a sibling, not nested:** a clone inside the repo is a git repo inside a git repo: it shows as untracked, `git add .` turns it into a broken embedded repo, and the tools only auto-read files at the root.
 - **Why the root:** Claude Code reads `CLAUDE.md` from the working directory and the folders above it; Copilot reads `.github/copilot-instructions.md` at the repo root.
 - **Why copy, not symlink:** works for Copilot and per worktree (each worktree is its own checkout); `wt-up` copies the kit into every new worktree.
+- **Project artefacts** go to `/workspaces/<their-repo>/projects/` (one folder per task, named after S-id, worktree and branch), excluded from git. To keep them: copy them out, or commit on a separate `docs/` branch; never in fix PRs.
 - **No commit footprint:** the files are hidden via `.git/info/exclude`. The script never overwrites an existing `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md`; it appends a link line instead.
 
 ## Before the first session
@@ -130,7 +131,7 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Decisions log → STATUS/DECISIONS files or tracker
 - Discovery research context → generic, legal-tech focus
 - Plan specs for a cheaper model → specs for a no-context Developer
-- Initiative folder location → repo docs/ or _control/
+- Initiative folder location → main checkout projects/ (git-excluded), named <S-id>--wt-<dir>--<branch>
 - Memory/instructions single source → AGENTS.md + CLAUDE.md import + Copilot file
 - Timeboxes → explicit per step
 - Validate before fixing → explicit step with ack

@@ -3,7 +3,7 @@
 Back to [AGENTS.md](../../AGENTS.md). Documented so the pipeline exists; **not the default today**. Phases: [DISCOVERY](DISCOVERY.md) → [PLAN_IMPLEMENT](PLAN_IMPLEMENT.md) (plan → implement → review → test → close). All [shared](../README.md) rules apply.
 
 ## Location and naming
-`/workspaces/wt/_control/projects/full/<YYYY-MM-DD>-<slug>/` (`PROJECTS_DIR`, outside the repo so it never pollutes PRs), created by `agents/scripts/wt-project full <slug>` ([skeleton](../templates/FULL_PROJECT_SKELETON.md)). Doug may copy it into the repo (e.g. `docs/initiatives/`) via a PR at the end. Created at the start of discovery; never renamed. Listed in `projects/INDEX.md`. **Kept for real projects; not expected in the interview.** Strict timeboxes still apply: short files, written as you go.
+`/workspaces/<repo>/projects/full/<YYYY-MM-DD>-<slug>--<branch>/` (in the main checkout, git-excluded so it never pollutes PRs; `PROJECTS_DIR` overrides), created by `agents/scripts/wt-project full <slug> [--branch feat/x]` ([skeleton](../templates/FULL_PROJECT_SKELETON.md)). To keep it at the end: copy it out, or commit it on a separate `docs/` branch if the interviewer wants; never in a fix PR. Created at the start of discovery; never renamed. Listed in `projects/INDEX.md`. **Kept for real projects; not expected in the interview.** Strict timeboxes still apply: short files, written as you go.
 
 ## Layout
 ```
