@@ -20,6 +20,8 @@ git clone https://github.com/<owner>/doug-clio-agents
 - **No commit footprint:** the files are hidden via `.git/info/exclude`. The script never overwrites an existing `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md`; it appends a link line instead.
 
 ## Before the first session
+Then paste [agents/KICKOFF_PROMPT.md](agents/KICKOFF_PROMPT.md) as the first message to `claude`.
+
 Adjust [agents/PROJECT_SETUP.md](agents/PROJECT_SETUP.md) for the target repo (framework, install, run, API calls, tests, worktree overrides). It's the only project-specific file; the scripts read its `env` block.
 
 ## Start here in 3 commands

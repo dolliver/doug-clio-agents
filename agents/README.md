@@ -152,3 +152,5 @@ gh auth status && git config user.email && pytest -q          # 1. pre-flight, i
 claude "You are the Claude Master Orchestrator. Read AGENTS.md, then triage the open issues."   # 2. Master, main checkout
 cd /workspaces/wt/<issue> && claude "Read /workspaces/wt/_control/sessions/<id>/BRIEF.md and follow it"   # 3. first Main Session, new tab
 ```
+
+- [KICKOFF_PROMPT.md](KICKOFF_PROMPT.md): the first message to paste into the Master session.

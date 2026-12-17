@@ -17,6 +17,8 @@ Every new session, subagent and Copilot chat, before any work:
 The **single root file** for every coding agent: Claude Code reads it through `CLAUDE.md` (`@AGENTS.md`), Copilot through `.github/copilot-instructions.md`. Every rule lives in one file under [`agents/`](agents/README.md) and is linked from here; files link back, never copy.
 `agents/` is optional context: how I (Doug) work with coding agents day to day, adapted to a GitHub Codespace, a Python repo and Claude Code in the terminal (or Copilot). I'll ask the interviewer whether adding it is OK before using it.
 
+**Kickoff:** paste [agents/KICKOFF_PROMPT.md](agents/KICKOFF_PROMPT.md) into the first `claude` session (Master; 5-minute stages; all sessions load these instructions).
+
 **Start here, step 1:** [agents/PROJECT_SETUP.md](agents/PROJECT_SETUP.md) — the only project-specific file (framework, install, run, API testing, tests, worktree overrides). ⚠️ Adjust it for this repo before the first session.
 
 Lost? Reread this file, then [agents/README.md](agents/README.md) and [INTERVIEW_FLOW](agents/shared/INTERVIEW_FLOW.md).
