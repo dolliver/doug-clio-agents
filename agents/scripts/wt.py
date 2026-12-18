@@ -21,6 +21,10 @@ Usage:
   wt.py smoke <key> [service] [url-path]         curl the worktree server, only if its port is uniquely leased
   wt.py pr-lint <body|guide|details> <file> [--issue N] [--docs-only]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
   wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
+  wt.py review-post <pr> <findings.json> [--round N] [--dry-run] [--replaces <old comment id>]   Reviewer: one review = summary + a thread per finding
+  wt.py review-reply <pr> <R-id> "<text>" [--resolve]   "Fixed in <sha>: …" / "Not changing: …" (Developer); "Verified in <sha>: …" / "Accepted: …" --resolve,
+                 "Still open: …" (Reviewer)
+  wt.py review-check <pr>                        every round has a summary, every finding a thread, APPROVED only with every thread closed
   wt.py sync-kit <key>|--all
   wt.py migrate [--from <old control dir>]       migrate the old /workspaces/wt/_control layout to the canonical one
   wt.py base                                     print the branch worktrees start from, e.g. origin/master
@@ -1056,6 +1060,211 @@ def pr_check(key):
     if bad: sys.exit(f"pr-check FAIL: {r['pr']} (#{r['issue']}): {len(bad)} problem(s). Fix the text (gh pr edit / edit the comment) before `Ready for review`.")
     print(f"pr-check PASS: {r['pr']} links #{r['issue']}; body and both comments meet the bar")
 
+# ---- review: one summary per round, one thread per finding (rules: shared/CLAUDE_REVIEWER.md, shared/REVIEW_LOOP.md) ----
+RID = re.compile(r"\bR-\d+-\d+\b")
+VERDICT = re.compile(r"^##\s+\w+ Reviewer verdict:\s*(APPROVED|CHANGES REQUESTED)\b[^\n]*?\(round (\d+)\)", re.M | re.I)
+THREAD_ID = re.compile(r"\A\s*\*\*\[(P[123])\] (R-\d+-\d+):\s*(.*?)\*\*")
+CLOSING = re.compile(r"\A\s*(?:Verified in [0-9a-f]{7,40}: \S|Accepted: \S)"); REPLY = re.compile(r"\A(?:(Fixed) in ([0-9a-f]{7,40}): \S|(Not changing): \S|(Verified) in ([0-9a-f]{7,40}): \S|(Accepted): \S|(Still open): \S)")
+SIGN_R = "\n\n— Claude Reviewer (AI)"; SIGN_D = "\n\n— Claude Developer (AI)"
+def public(t): return LOCAL.sub("[local path]", redact(str(t)))   # everything that goes to GitHub
+class GhError(Exception): pass
+def gh(args, data=None):
+    r = subprocess.run(["gh"] + args, cwd=MAIN, text=True, capture_output=True, input=json.dumps(data) if data is not None else None)
+    if r.returncode: raise GhError(f"gh {' '.join(args[:4])} failed: " + redact((r.stderr.strip() or r.stdout.strip() or "unknown error")[-400:]))
+    try: return json.loads(r.stdout) if r.stdout.strip() else {}
+    except ValueError: raise GhError(f"gh {' '.join(args[:4])}: the answer is not JSON")
+def gh_pages(path):
+    out, n = [], 1
+    while True:
+        got = gh(["api", f"{path}?per_page=100&page={n}"])
+        if not isinstance(got, list): raise GhError(f"{path}: expected a list")
+        out += got; n += 1
+        if len(got) < 100: return out
+def gql(query, **v):
+    j = gh(["api", "graphql", "--input", "-"], {"query": query, "variables": v})
+    if j.get("errors") or not j.get("data"): raise GhError(f"GraphQL: {j.get('errors') or 'no data'}")
+    return j["data"]
+def load_pr(pr):
+    j = gh(["pr", "view", str(pr), "--json", "number,url,headRefOid,commits"]); m = re.match(r"https://[^/]+/([^/]+)/([^/]+)/pull/(\d+)", j.get("url") or "")
+    if not m or not j.get("headRefOid"): raise GhError(f"{pr}: gh gave no PR url and head commit")
+    o, r, n = m.groups(); p = {"owner": o, "repo": r, "n": int(n), "url": j["url"], "head": j["headRefOid"], "api": f"repos/{o}/{r}", "shas": [c["oid"] for c in j.get("commits") or []]}
+    p["threads"], cur = [], None
+    while True:
+        d = gql("query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{id isResolved path line comments(first:100){nodes{databaseId url body}}}}}}}", o=o, r=r, n=int(n), c=cur)["repository"]["pullRequest"]["reviewThreads"]
+        for t in d["nodes"]:
+            cs = t["comments"]["nodes"]; m = THREAD_ID.match(cs[0]["body"]) if cs else None
+            p["threads"].append({"id": t["id"], "closed": t["isResolved"], "where": f"{t['path']}" + (f":{t['line']}" if t.get("line") else ""), "first": cs[0]["databaseId"] if cs else None, "url": cs[0]["url"] if cs else "", "rid": m.group(2) if m else None, "prio": m.group(1) if m else "", "title": m.group(3) if m else "", "replies": [c["body"] for c in cs[1:]]})
+        if not d["pageInfo"]["hasNextPage"]: break
+        cur = d["pageInfo"]["endCursor"]
+    p["reviews"] = gh_pages(f"{p['api']}/pulls/{n}/reviews"); p["comments"] = gh_pages(f"{p['api']}/issues/{n}/comments"); p["rounds"] = []
+    for c in p["reviews"] + p["comments"]:
+        m = VERDICT.search(c.get("body") or "")
+        if m:
+            k = re.search(r"<!-- wt-review key=(\w+) head=(\w+) -->", c["body"]); h = k.group(2) if k else c.get("commit_id") or (re.search(r"at commit `?([0-9a-f]{7,40})", c["body"]) or [None, ""])[1]
+            p["rounds"].append({"n": int(m.group(2)), "verdict": m.group(1).upper(), "body": c["body"], "id": c["id"], "url": c.get("html_url", ""), "key": k.group(1) if k else "", "head": h})
+    p["rounds"].sort(key=lambda x: x["n"]); return p
+def found(p): return {t["rid"]: t for t in p["threads"] if t["rid"]}
+
+def diff_lines(files):
+    """path -> {RIGHT: {line: hunk}, LEFT: {line: hunk}, added: [lines]}. Only these lines can carry an inline comment."""
+    out = {}
+    for f in files:
+        d = out[f["filename"]] = {"RIGHT": {}, "LEFT": {}, "added": []}; a = b = h = 0
+        for l in (f.get("patch") or "").split("\n"):
+            m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", l)
+            if m: a, b, h = int(m.group(1)), int(m.group(2)), h + 1
+            elif not h or l.startswith("\\"): continue
+            elif l.startswith("+"): d["RIGHT"][b] = h; d["added"].append(b); b += 1
+            elif l.startswith("-"): d["LEFT"][a] = h; a += 1
+            elif l.startswith(" "): d["RIGHT"][b] = h; d["LEFT"][a] = h; a += 1; b += 1
+    return out
+def nearest(diff, path):
+    """The changed line closest to a place that is not in the PR: same name (test and code), same folder, then code before tests and docs."""
+    stem = lambda x: re.sub(r"^test_|_test$", "", os.path.splitext(os.path.basename(x))[0]); rank = lambda f: (bool(path) and stem(f) != stem(path), bool(path) and os.path.dirname(f) != os.path.dirname(path), is_test(f), is_doc(f), f)
+    return next(((f, diff[f]["added"][0]) for f in sorted(diff, key=rank) if diff[f]["added"]), (min(diff, key=rank), None))
+def place_finding(f, diff):
+    """-> (kind inline|file, comment fields, note shown in the text when the thread is not on the real line)"""
+    path, line, side = f.get("path"), f.get("line"), f.get("side", "RIGHT"); at = f"`{path}" + (f":{line}`" if line else "`") if path else ""
+    if path in diff:
+        ok = diff[path][side]; s = f.get("start_line")
+        if line in ok:
+            c = {"path": path, "line": line, "side": side}
+            if s and s < line and ok.get(s) == ok[line]: c.update(start_line=s, start_side=side)
+            return "inline", c, ""
+        return "file", {"path": path}, f"About {at}" + (", a line this PR does not change." if line else ".")
+    note = f"About {at}, a file this PR does not change. Attached here as the closest changed line." if path else f"About {f.get('about') or 'the PR as a whole'}. Attached here so that it can be tracked and closed."
+    an = f.get("anchor") or {}
+    if an:
+        if an.get("line") not in diff.get(an.get("path"), {"RIGHT": {}})["RIGHT"]: sys.exit(f"{f['id']}: anchor {an.get('path')}:{an.get('line')} is not a line of this PR's diff")
+        return "inline", {"path": an["path"], "line": an["line"], "side": "RIGHT"}, note
+    p, l = nearest(diff, path)
+    return ("inline", {"path": p, "line": l, "side": "RIGHT"}, note) if l else ("file", {"path": p}, note)
+def finding_text(f, note):
+    t = f"**[{f['priority']}] {f['id']}: {f['title']}**\n\n" + (note + "\n\n" if note else "") + f["body"].strip()
+    if f.get("suggestion") is not None:
+        fence = "````" if "```" in f["suggestion"] else "```"; t += f"\n\n{'Suggested code:' + chr(10) if note or f.get('side') == 'LEFT' else ''}{fence}{'' if note or f.get('side') == 'LEFT' else 'suggestion'}\n{f['suggestion'].rstrip(chr(10))}\n{fence}"
+    return public(t) + SIGN_R
+def validate_review(j, p):
+    bad = []; fs = j.get("findings", []); v = j.get("verdict"); n = p["n"]
+    if v not in ("APPROVED", "CHANGES REQUESTED"): bad.append("verdict must be APPROVED or CHANGES REQUESTED")
+    if not (j.get("summary") or "").strip() or len(j["summary"]) > 700: bad.append("summary: 2-3 plain sentences (at most 700 characters); longer detail goes in `checked`")
+    if not j.get("api") and not j.get("no_api"): bad.append("api: rows {case, request, before, after} you checked on the real API (re-run at least one), or no_api: \"<reason>\"")
+    for r in j.get("api") or []:
+        if any(not str(r.get(k, "")).strip() for k in ("case", "request", "before", "after")): bad.append("every api row needs case, request, before, after")
+    ids = [f.get("id") for f in fs]
+    if len(set(ids)) != len(ids): bad.append("finding ids must be unique")
+    for f in fs:
+        i = f.get("id") or "(no id)"
+        if not re.fullmatch(rf"R-{n}-\d+", str(f.get("id"))): bad.append(f"{i}: the id must look like R-{n}-1")
+        if f.get("priority") not in ("P1", "P2", "P3"): bad.append(f"{i}: priority must be P1, P2 or P3")
+        if not (f.get("title") or "").strip() or len((f.get("body") or "").split()) < 5: bad.append(f"{i}: needs a title and a body (the problem, why it matters, the fix)")
+        if f.get("side", "RIGHT") not in ("RIGHT", "LEFT"): bad.append(f"{i}: side must be RIGHT or LEFT")
+        if f.get("line") and not f.get("path"): bad.append(f"{i}: a line needs a path")
+    if LID.search(" ".join([j.get("summary") or "", j.get("checked") or ""] + [str(f.get("title")) + " " + str(f.get("body")) for f in fs])): bad.append("log ids (L12) mean nothing on GitHub: say what was found")
+    return bad
+def earlier_rows(p, new):
+    """Findings of earlier rounds -> (rows for the table, ids nobody has rechecked since the last summary)."""
+    rows, todo = [], []
+    for rid, t in found(p).items():
+        if rid in new: continue
+        last = next((r for r in reversed(t["replies"]) if re.match(r"\s*(Verified in|Accepted:|Still open:)", r)), ""); said = [r for r in t["replies"] if re.match(r"\s*(Verified in|Accepted:|Still open:|Fixed in|Not changing:)", r)]
+        if not last or re.match(r"\s*(Fixed in|Not changing:)", said[-1]) or t["closed"] != bool(CLOSING.match(last)): todo.append(rid); continue
+        how = re.sub(r"\s+", " ", last.split("\n\n—")[0]).replace("|", "\\|").strip()
+        rows.append((rid, f"| [{t['title']}]({t['url']}) ({t['prio']}, {rid}) | {'still open' if not t['closed'] else 'accepted as is' if how.startswith('Accepted') else 'fixed and closed'} | {how} |"))
+    return rows, todo
+def summary_text(j, p, rnd, key, old):
+    th = found(p); fs = j.get("findings", []); c = lambda s: public(re.sub(r"\s+", " ", str(s))).replace("|", "\\|"); open_old = sum(1 for _, r in old if "| still open |" in r)
+    L = [f"## Claude Reviewer verdict: {j['verdict']} (round {rnd})", "", public(j["summary"].strip()), "", f"Reviewed at commit `{p['head'][:12]}`. New findings: " + " · ".join(f"{x}: {sum(f['priority'] == x for f in fs)}" for x in ("P1", "P2", "P3")) + (f". Earlier findings: {len(old)}, still open: {open_old}" if old else "") + "."]
+    if fs: L += ["", "**New findings** (details in each thread)"] + [f"- " + (f"[{c(f['title'])}]({th[f['id']]['url']})" if f["id"] in th else c(f["title"])) + f" ({f['priority']}, {f['id']})" for f in sorted(fs, key=lambda f: f["priority"])]
+    if old: L += ["", "**Earlier findings**", "", "| Finding | Status | How verified |", "|---|---|---|"] + [r for _, r in old]
+    if j.get("api"): L += ["", "**Checked on the real API**", "", "| Case | Request | Before | After |", "|---|---|---|---|"] + [f"| {c(r['case'])} | {c(r['request'])} | {c(r['before'])} | {c(r['after'])} |" for r in j["api"]]
+    else: L += ["", "No API: " + public(j["no_api"])]
+    if j.get("checked"): L += ["", "<details><summary>What I checked</summary>", "", public(j["checked"].strip()), "", "</details>"]
+    return "\n".join(L) + SIGN_R + f"\n\n<!-- wt-review key={key} head={p['head']} -->"
+
+def review_post(pr, file, rnd, dry, replaces):
+    raw = open(file).read(); j = json.loads(raw); key = hashlib.sha1(json.dumps(j, sort_keys=True).encode()).hexdigest()[:12]; p = load_pr(pr); n = p["n"]; fs = j.get("findings", [])
+    bad = validate_review(j, p); sha = str(j.get("head_sha", ""))
+    if not re.fullmatch(r"[0-9a-f]{7,40}", sha) or not p["head"].startswith(sha): bad.append(f"the PR head is {p['head'][:12]}, the review is for {sha[:12] or '(no head_sha)'}: the head moved, review the new commit")
+    if bad: sys.exit("nothing posted:\n- " + "\n- ".join(bad))
+    mine = next((r for r in p["rounds"] if r["key"] == key), None); top = max([r["n"] for r in p["rounds"]] or [0]); rnd = mine["n"] if mine else int(rnd or top + 1)
+    if not mine and any(r["n"] == rnd and r["key"] for r in p["rounds"]): sys.exit(f"nothing posted: round {rnd} already has a summary ({p['rounds'][-1]['url']}); a new review is round {top + 1}")
+    new = {f["id"] for f in fs}; th = found(p); clash = [f["id"] for f in fs if f["id"] in th and f["title"].strip() not in (th[f["id"]]["title"], public(th[f["id"]]["title"])) and public(f["title"].strip()) != th[f["id"]]["title"]]
+    if clash: sys.exit(f"nothing posted: {', '.join(clash)} already name other findings on this PR; use the next free numbers")
+    old, todo = earlier_rows(p, new)
+    if todo: sys.exit(f"nothing posted: recheck the earlier findings first, each in its thread: {', '.join(todo)} (wt.py review-reply {n} <R-id> \"Verified in <sha>: …\" | \"Accepted: …\" | \"Still open: …\")")
+    still = [t["rid"] or t["where"] for t in p["threads"] if not t["closed"] and t["rid"] not in new]
+    if j["verdict"] == "APPROVED" and (fs or still): sys.exit(f"nothing posted: APPROVED needs every thread closed; open: {', '.join([f['id'] for f in fs] + still)}")
+    if j["verdict"] == "CHANGES REQUESTED" and not (fs or still): sys.exit("nothing posted: CHANGES REQUESTED needs at least one finding or open thread")
+    diff = diff_lines(gh_pages(f"{p['api']}/pulls/{n}/files"))
+    if fs and not diff: sys.exit("nothing posted: the PR has no changed files")
+    inline, whole = [], []
+    for f in fs:
+        kind, c, note = place_finding(f, diff); c["body"] = finding_text(f, note)
+        print(f"{f['id']} {f['priority']}: {'already posted' if f['id'] in th else kind + ' at ' + c['path'] + (':' + str(c['line']) if 'line' in c else ' (whole file)')}")
+        if f["id"] not in th: (inline if kind == "inline" else whole).append(c)
+    if dry: print(json.dumps({"commit_id": p["head"], "event": "COMMENT", "body": summary_text(j, p, rnd, key, old), "comments": inline, "file_level": whole}, indent=1, ensure_ascii=False)); print("dry run: nothing posted"); return
+    if load_pr(pr)["head"] != p["head"]: sys.exit("nothing posted: the PR head moved during the review")
+    if not mine: rv = gh(["api", f"{p['api']}/pulls/{n}/reviews", "--method", "POST", "--input", "-"], {"commit_id": p["head"], "event": "COMMENT", "body": summary_text(j, p, rnd, key, old), "comments": inline}); rid, url = rv["id"], rv.get("html_url", "")
+    else: rid, url = mine["id"], mine["url"]; whole = inline + whole   # the summary is there; add only what is missing
+    for c in whole: gh(["api", f"{p['api']}/pulls/{n}/comments", "--method", "POST", "--input", "-"], dict(c, commit_id=p["head"], **({} if "line" in c else {"subject_type": "file"})))
+    p2 = load_pr(pr); missing_ = sorted(new - set(found(p2)))
+    text = summary_text(j, dict(p2, head=p["head"]), rnd, key, old)
+    if not (mine and mine["body"].replace("\r\n", "\n").strip() == text): gh(["api", f"{p['api']}/pulls/{n}/reviews/{rid}", "--method", "PUT", "--input", "-"], {"body": text})   # now with links to the threads
+    if replaces:
+        src = next((c for c in p2["comments"] if str(c["id"]) == replaces.split("-")[-1]), None)
+        if not src: sys.exit(f"review posted, but comment {replaces} is not on this PR; no link comment added")
+        if not any(url and url in (c["body"] or "") and src["html_url"] in (c["body"] or "") for c in p2["comments"]): gh(["api", f"{p['api']}/issues/{n}/comments", "--method", "POST", "--input", "-"], {"body": f"The findings in [this earlier review comment]({src['html_url']}) now have their own threads: [round {rnd} review]({url})." + SIGN_R})
+    if missing_: sys.exit(f"posted, but GitHub shows no thread for {', '.join(missing_)}; run the same command again")
+    with Registry() as reg: row = next((r for r in reg.active() if str(r.get("pr", "")).rstrip("/").endswith(f"/{p['owner']}/{p['repo']}/pull/{n}")), None)
+    rv_md = os.path.join(PROJECTS_DIR, row["project"], "REVIEW.md") if row else ""
+    if rv_md and not mine and os.path.exists(rv_md): open(rv_md, "a").write(f"| {rnd} | {p['head'][:12]} | {j['verdict']} | {'; '.join(public(f['title']).replace('|', '/') + ' (' + f['priority'] + ', ' + f['id'] + ')' for f in fs) or 'no new findings'} | see the threads: {url} |\n")
+    print(f"round {rnd} {j['verdict']}: {url or p['url']} ({len(fs)} finding(s), each with a thread)" + (" [was already posted; completed]" if mine else ""))
+
+def review_reply(pr, rid, text, resolve):
+    m = REPLY.match(text.strip())
+    if not m: sys.exit('start with one of: Developer "Fixed in <sha>: <what changed + proof>" or "Not changing: <reason>"; Reviewer "Verified in <sha>: <what I checked>", "Accepted: <reason>" or "Still open: <why>"')
+    dev = bool(m.group(1) or m.group(3)); closing = bool(m.group(4) or m.group(6)); sha = m.group(2) or m.group(5)
+    if dev and resolve: sys.exit("the Developer never resolves a thread: the Reviewer closes it after checking the fix")
+    if m.group(7) and resolve: sys.exit("a finding that is still open can't be resolved")
+    if closing and not resolve: sys.exit("add --resolve: a verified or accepted finding is closed in the same step")
+    if LID.search(text): sys.exit("log ids (L12) mean nothing on GitHub: say what was found")
+    p = load_pr(pr); t = found(p).get(rid)
+    if not t: sys.exit(f"no thread for {rid} on {p['url']}; threads: {', '.join(found(p)) or 'none'}")
+    if m.group(4) and not p["head"].startswith(sha): sys.exit(f"the PR head is {p['head'][:12]}, not {sha}: verify the current commit")
+    if m.group(1) and not any(x.startswith(sha) for x in p["shas"] + [p["head"]]): sys.exit(f"{sha} is not a commit of this PR: push the fix first")
+    if m.group(6) and not any(re.match(r"\s*Not changing:", r) for r in t["replies"]): sys.exit("Accepted answers a Developer's `Not changing: <reason>`; there is none in this thread")
+    if dev and t["closed"]: sys.exit(f"{rid} is already closed")
+    body = public(text.strip()) + (SIGN_D if dev else SIGN_R)
+    if not (t["replies"] and t["replies"][-1].replace("\r\n", "\n").strip() == body): gh(["api", f"{p['api']}/pulls/{p['n']}/comments/{t['first']}/replies", "--method", "POST", "--input", "-"], {"body": body})
+    want = True if closing else False if m.group(7) else t["closed"]
+    if want != t["closed"]:
+        name = "resolveReviewThread" if want else "unresolveReviewThread"; got = gql(f"mutation($id:ID!){{{name}(input:{{threadId:$id}}){{thread{{isResolved}}}}}}", id=t["id"])[name]["thread"]["isResolved"]
+        if got != want: sys.exit(f"replied, but GitHub did not {'close' if want else 'reopen'} the thread")
+    print(f"{rid}: replied{', closed' if closing else ', stays open' if not dev else '; the Reviewer closes it after checking'}: {t['url']}")
+
+def review_problems(p):
+    """What is missing between the summaries and the threads of a PR."""
+    out, th, rs = [], found(p), p["rounds"]
+    if not rs: return ["no summary: every round ends with `## Claude Reviewer verdict: … (round N)`"]
+    said = {x for r in rs for x in RID.findall(r["body"]) if x.startswith(f"R-{p['n']}-")}; last = rs[-1]; opened = [t for t in p["threads"] if not t["closed"]]
+    if said - set(th): out.append(f"no inline or file-level thread for {', '.join(sorted(said - set(th)))}")
+    if set(th) - said: out.append(f"no round summary lists {', '.join(sorted(set(th) - said))}")
+    if last["verdict"] == "CHANGES REQUESTED" and not th: out.append("CHANGES REQUESTED, but no finding has a thread in the Files changed tab")
+    gaps = [str(i) for i in range(1, last["n"]) if i not in [r["n"] for r in rs]]
+    if gaps: out.append(f"round {', '.join(gaps)} has no summary")
+    quiet = [k for k, t in th.items() if t["closed"] and not CLOSING.match(next((r for r in reversed(t["replies"]) if re.match(r"\s*(Verified in|Accepted:|Still open:)", r)), ""))]
+    if quiet: out.append(f"closed without the Reviewer's `Verified in <sha>: …` or `Accepted: …`: {', '.join(sorted(quiet))}")
+    if last["verdict"] == "APPROVED":
+        if opened: out.append(f"APPROVED, but these threads are open: {', '.join(t['rid'] or t['where'] for t in opened)}")
+        if not last["head"] or not p["head"].startswith(last["head"]): out.append(f"APPROVED was given for {last['head'][:12] or 'an unnamed commit'}, the head is now {p['head'][:12]}")
+    return out
+def review_check(pr):
+    p = load_pr(pr); bad = review_problems(p); th = found(p).values()
+    for b in bad: print(f"FAIL {b}")
+    if p["rounds"]: r = p["rounds"][-1]; print(f"round {r['n']}: {r['verdict']}; threads: {len(th)}, open: {sum(not t['closed'] for t in th)}")
+    print(f"review-check {'FAIL' if bad else 'PASS'}: {p['url']}"); return not bad
+
 def smoke(key, urlpath, service=None):
     with Registry() as reg:
         reconcile_ports(reg); reg.save(); r = reg.get(key)
@@ -1267,6 +1476,13 @@ def check():
     res("every PR in the ledger links its issue", not unlinked, ", ".join(unlinked))
     thin = [f"{r['pr']}: {len(b)} problem(s), first: {b[0]}" for r in rows if r.get("pr") for b in [pr_problems(r)] if b]
     res("every PR body and comment passes pr-lint", not thin, "; ".join(thin))
+    loose = []
+    for r in rows:
+        if not r.get("pr"): continue
+        try: pv = load_pr(r["pr"]); began = pv["rounds"] or found(pv) or r["status"] == "merged"; b = review_problems(pv) if began else []
+        except GhError as e: b = [f"Evidence unavailable — {e} — run gh auth status"]
+        if b: loose.append(f"{r['pr']}: {'; '.join(b)}")
+    res("every review round has a summary and every finding its own thread", not loose, " | ".join(loose))
     res("no active /workspaces/wt/_control path", not hits, ", ".join(hits[:8]))
     print("ACCEPTANCE: " + ("PASS" if ok else "FAIL")); return ok
 
@@ -1356,6 +1572,14 @@ if __name__ == "__main__":
     elif cmd == "pr-check":
         if not a: sys.exit(__doc__)
         pr_check(a[0])
+    elif cmd in ("review-post", "review-reply", "review-check"):
+        rnd = opt("--round"); dry = flag("--dry-run"); rep = opt("--replaces"); rsl = flag("--resolve")
+        if len(a) != {"review-post": 2, "review-reply": 3, "review-check": 1}[cmd]: sys.exit(__doc__)
+        try:
+            if cmd == "review-post": review_post(a[0], a[1], rnd, dry, rep)
+            elif cmd == "review-reply": review_reply(a[0], a[1], a[2], rsl)
+            elif not review_check(a[0]): sys.exit(1)
+        except GhError as e: sys.exit(f"{e}\nRun the same command again after fixing it: nothing is posted twice.")
     elif cmd == "sync-kit":
         if not a: sys.exit(__doc__)
         sync_kit(a[0])

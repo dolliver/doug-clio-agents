@@ -20,6 +20,9 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 | `wt.py suite <key> [-- <command>]` | full suite, then each failing test again on the base code | after the fix | both evidence files |
 | `wt.py pr-lint <body\|guide\|details> <file> [--issue N] [--docs-only]` | PR text quality bar; exit 1 on a problem. `--docs-only`: a `Docs only: <reason>` line replaces the test rows | before posting | nothing |
 | `wt.py pr-check <key>` | the same lint on the live PR body and both comments; docs-only accepted only if no code file changed | before Ready for review | nothing |
+| `wt.py review-post <pr> <findings.json> [--round N] [--dry-run] [--replaces <comment id>]` | one GitHub review: summary verdict + an inline or file-level thread per finding; safe to re-run ([format](../templates/REVIEW_POSTS.md)) | Reviewer, every round | the PR; a row in the project's `REVIEW.md` |
+| `wt.py review-reply <pr> <R-id> "…" [--resolve]` | answers in the finding's thread; only the Reviewer's `Verified in` / `Accepted:` closes it, `Still open:` reopens it | fix round, recheck | the PR |
+| `wt.py review-check <pr>` | every round has a summary, every finding a thread, APPROVED only for the current head with every thread closed | before handing over; before the merge | nothing |
 | `wt.py smoke <key> [service] [/path]` · `base` | calls the worktree's server, if its port is uniquely leased · prints the detected default branch | after start · any time | ledger · nothing |
 | `wt.py check` · `migrate [--from <dir>]` | checks the whole layout · migrates the old layout (`/workspaces/wt/_control`) into this one | end of a task · once | check: nothing; migrate: `projects/`, `agent-control/` |
 
@@ -41,7 +44,7 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 
 `WT_MIGRATE_CMD` and `WT_SEED_CMD` run in `wt-up` and on every `wt.py fresh`, with `DATABASE_URL` set. If the app reads another variable, set `WT_ENV=MYAPP_DATABASE_URL={dburl}`.
 
-**Edit `wt.py` only if the config can't express it.** Who owns what: worktree creation `up()`, `base_ref()`, removal `down()` · ports `next_port()`, `reconcile_ports()` · single server `start()`, `stop()` · services `start_services()`, `needs()`, `healthy()`, `stop_one()` · database path `up()`, URL `DB_URL`, create/migrate/seed `prepare_db()`, drop `drop_db()` · kit copy `copy_kit()` · ledger `write_ledger()` · project files `project_files()` · evidence files `Ev`, `render()`, log runs `evidence()`, result → verdict `classify()`, `judge()`, requests `api()`, fresh database and base worktree `fresh()`, `base_worktree()`, secrets `redact()` · PR text `lint()`, `SECTIONS`, `pr_problems()` · acceptance `check()`.
+**Edit `wt.py` only if the config can't express it.** Who owns what: worktree creation `up()`, `base_ref()`, removal `down()` · ports `next_port()`, `reconcile_ports()` · single server `start()`, `stop()` · services `start_services()`, `needs()`, `healthy()`, `stop_one()` · database path `up()`, URL `DB_URL`, create/migrate/seed `prepare_db()`, drop `drop_db()` · kit copy `copy_kit()` · ledger `write_ledger()` · project files `project_files()` · evidence files `Ev`, `render()`, log runs `evidence()`, result → verdict `classify()`, `judge()`, requests `api()`, fresh database and base worktree `fresh()`, `base_worktree()`, secrets `redact()` · PR text `lint()`, `SECTIONS`, `pr_problems()` · reviews `review_post()`, `place_finding()`, `review_reply()`, `review_problems()` · acceptance `check()`.
 
 ## After any edit
 1. `python3 agents/scripts/wt.py` prints the usage (so the file still loads).
@@ -50,7 +53,7 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 4. Record the change and the reason in the project folder's `DECISIONS.md`.
 
 ## Don't weaken
-Secret redaction · refusing to remove a worktree with uncommitted or unpushed work · stopping only PIDs it started (checked by start time) · dropping only a database it created, by exact name · one port per lease · `pr-lint` failures: fix the PR text, not the lint.
+Secret redaction · refusing to remove a worktree with uncommitted or unpushed work · stopping only PIDs it started (checked by start time) · dropping only a database it created, by exact name · one port per lease · `pr-lint` failures: fix the PR text, not the lint · only the Reviewer closes a thread.
 
 ## Without the scripts
 ```bash

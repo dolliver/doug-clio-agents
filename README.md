@@ -112,7 +112,7 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Reviewer checklist and staff-engineer role
 - Review findings as inline comments with priorities P1/P2/P3
 - Verdict comment per round
-- Fixed in / Not changing replies, then resolve
+- Fixed in / Not changing replies in every thread
 - Ready for review / Ready for re-review markers
 - APPROVED with leftovers gets one more round
 - Reviewer never reviews its own fixes
@@ -183,6 +183,7 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
 - Evidence per test → EVIDENCE.md with findings only (verdicts in words, real API before and after) + evidence_tracking_log.md with every run (wt.py)
+- Findings inline where possible → one summary per round and a thread for every finding, posted and checked by wt.py; only the Reviewer closes a thread
 - New: quick-look block on every PR (Complexity, Risk, Value, Reversible)
 - Cross-session messaging → agent-control/ledger.md (Master id for routing, Main Session ids) + INBOX files
 - PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check

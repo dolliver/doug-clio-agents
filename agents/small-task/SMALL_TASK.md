@@ -18,7 +18,7 @@ A small task skips only the big-project overhead: discovery write-ups, the initi
 5. **Local checks, commit, push, Python rules** → [CHECKS_AND_TESTS](../shared/CHECKS_AND_TESTS.md).
 6. **Test 3–5 variations besides the reproduction,** before and after the fix, **on the real API as well as in tests** ([EVIDENCE](../shared/EVIDENCE.md)); report any other bug you find as a separate issue → [picker list](../shared/CHECKS_AND_TESTS.md#edge-cases-pick-3-5-variations).
 7. **Raise the PR** (body and two comments that make sense without our folder; `pr-lint` before posting, `pr-check` PASS after) → [PR_PROCESS](../shared/PR_PROCESS.md). Small tasks have no batches: tell Doug each PR is ready.
-8. **Review loop, mandatory:** after `pr-check` PASS, post `## Ready for review (round 1)` and start a fresh Claude Reviewer right away, one PR at a time. **One round by default; a second only after CHANGES REQUESTED** → [REVIEW_LOOP](../shared/REVIEW_LOOP.md).
+8. **Review loop, mandatory:** after `pr-check` PASS, post `## Ready for review (round 1)` and start a fresh Claude Reviewer right away, one PR at a time. Each round = one summary verdict + a thread for every finding (`wt.py review-post`). **One round by default; a second only after CHANGES REQUESTED** → [REVIEW_LOOP](../shared/REVIEW_LOOP.md).
 9. **Merge gate:** Reviewer APPROVED + CI green + Doug's ack → [MERGE_GATE](../shared/MERGE_GATE.md).
 10. **Verify** after merge (main green, the reproduction now passes on main) and report with evidence.
 11. **The Main Session orchestrates, subagents do the work, in parallel** → [ORCHESTRATION](../shared/ORCHESTRATION.md) · [SESSIONS](../shared/SESSIONS.md). Briefs → [templates/SUBAGENT_BRIEF.md](../templates/SUBAGENT_BRIEF.md) (skip the initiative-only items).
