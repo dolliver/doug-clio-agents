@@ -27,9 +27,9 @@ Back to [AGENTS.md](../../AGENTS.md). Roles: **Claude Developer** (checks before
 - Errors fail loudly with a clear message; no bare `except`. New dependencies only with Doug's go.
 
 ## Testing: run it, don't just plan it
-1. **Automate first.** Unit/integration tests via pytest; API cases from the shell against the worktree's port ([PROJECT_SETUP §4](../PROJECT_SETUP.md)); data from fixtures or seed scripts, not by hand.
+1. **Automate first.** Unit/integration tests via pytest; **and the real API, always**: `wt.py fresh` + `wt.py api`, before and after ([EVIDENCE](EVIDENCE.md#how)). Unit tests alone don't show that the running app is fixed. Data from fixtures or seed scripts, not by hand.
 2. **Doug only where automation can't** (a login, a secret): stop at that step, say what's needed, continue right after.
-3. **Report with evidence** (E-ids via `wt.py evidence`, [EVIDENCE](EVIDENCE.md)): what ran (command), result (pass / fail / blocked), output snippet. No evidence = "not verified", never "passed".
+3. **Report with evidence** ([EVIDENCE](EVIDENCE.md)): what ran, the verdict in words (BUG REPRODUCED, FIXED, UNCHANGED …), the lines that show it. No evidence = "not verified", never "passed".
 4. **Coverage in the code, not only in the run:** each PR adds or extends the tests that keep covering the behaviour in CI.
 5. Check for **regressions** in neighbouring use cases and list the risks.
 6. Cover edge cases next to the fix, not the whole world: see below.
@@ -47,7 +47,7 @@ A small task needs the **reproducing test plus at least 3–5 distinct variation
 - **Permissions:** a lower role, a blocked user
 
 How:
-1. Run every variation **before and after** the fix: stash the fix or use the old file, and log both runs with `wt.py evidence`. A case that already passed before is still useful; say that it guards existing behaviour.
+1. Run every variation **before and after** the fix: on the real API (`wt.py api --phase before|after`; the old code runs in a temporary worktree, so no stashing) and as a test (`wt.py evidence --expect fail|pass`). Cover the reported flow end to end (create → act → read), another tenant and an invalid input. A case that already passed before is still useful; say that it guards existing behaviour.
 2. Add them to the repo's tests where they have lasting value (usually all; parametrise). Note one-off checks as such in TEST_PLAN.md.
 3. Say why an obvious one was skipped, e.g. "other tenant: the helper runs no query".
 4. **A variation that exposes another bug is not fixed silently.** Report it to Doug as a separate issue (title, example, evidence) and mention it in the PR under "Found on the way".

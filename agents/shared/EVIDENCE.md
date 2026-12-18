@@ -1,26 +1,58 @@
 # Evidence for everything
 
-Back to [AGENTS.md](../../AGENTS.md).
+Back to [AGENTS.md](../../AGENTS.md). Level to aim for: [EVIDENCE_GOOD](../templates/examples/EVIDENCE_GOOD.md).
 
-**Rule:** every claim cites evidence. Every suggestion, decision (D-n), Pending on Doug item, status line, PR claim and Reviewer finding explains the finding and cites its ID, e.g. "Recommend 2b: both exports use the broken helper (E-003)". A claim without evidence is marked **UNVERIFIED** and can't be the basis of a recommendation.
+**Rule:** every claim cites evidence. Every suggestion, decision (D-n), Pending on Doug item, status line, PR claim and Reviewer finding says the finding in words, then its ID: "Recommend 2b: both exports use the broken helper (E3)". A claim without evidence is marked **UNVERIFIED** and can't be the basis of a recommendation.
 
-## Where
-The initiative's project folder in the main checkout (git-excluded): `projects/<initiative>--<worktree-slug>/EVIDENCE.md` + `evidence/`. The helper finds it from inside any worktree. No second evidence system.
+## Two files per project folder
+| File | For | Holds | Never |
+|---|---|---|---|
+| `EVIDENCE.md` (E1, E2 …) | a person deciding if the bug is real and the fix works; 2-minute read | findings only: the real request and answer, the wrong code, the before/after table, regressions, what is open | failed attempts, typos, install problems, lint, git, commits, warnings, bare exit codes |
+| `evidence_tracking_log.md` (L1, L2 …) | agents, and anyone checking us | every run in order, automatic and append-only; raw output in `evidence/` | hand edits; being quoted in a PR |
 
-## Entry fields
-Evidence ID (E-001, E-002 …) · timestamp (+ role, branch@SHA) · claim · **source** (path:line) · **command/test** · result (exit code) · **output excerpt** (full output in `evidence/E-<nnn>-<slug>.txt`) · **observation** · **confidence** (high/medium/low) · **implication**. A field you can't fill reads "Evidence unavailable — reason — next required action". Log: bug reproduced, impact, root cause, tests, lint, review findings, conflicts, perf numbers, API responses.
+Each E-entry links the L-entries that prove it. `wt.py` writes both. It owns the parts of `EVIDENCE.md` between `<!-- wt:… -->` markers; text added outside them is kept.
 
-## How (the helper; append-only, never hand-edit)
+## Verdicts are words, never an exit code
+| Verdict | Means |
+|---|---|
+| **BUG REPRODUCED** | old code gives the wrong answer, or the test fails on its assertion, as it should |
+| **NOT REPRODUCED** | old code already gives the right answer |
+| **FIXED** · **STILL BROKEN** | wrong before, and now right · still wrong |
+| **UNCHANGED** | correct before and after |
+| **REGRESSION** | right before, wrong now |
+| **BLOCKED** | it couldn't run: wrong command or path, import error, server down, request refused. Proves nothing, stays in the log |
+
+## How
+**1. The real API, before and after (required; unit tests alone are not enough).** Run the reported case first (it becomes "the bug"), then 3–5 [variations](CHECKS_AND_TESTS.md#edge-cases-pick-3-5-variations), among them another tenant and an invalid input.
 ```bash
-agents/scripts/wt.py evidence <S-id> "reproduces #12: UTC-8 deadline one day early" --role Tester --source tests/test_deadlines.py:12 --confidence high --implication "fix needed before month-end runs" -- pytest -q tests/test_deadlines.py::test_utc_minus_8
-agents/scripts/wt.py evidence <S-id> "root cause" --role Researcher --source app/deadlines.py:41 --observation "uses date.today() (naive)" --confidence medium --implication "every caller of due_date is affected" --note "app/deadlines.py:41"
+agents/scripts/wt.py fresh 57 --phase before      # old code, new seeded database; a temporary base worktree if you already edited
+agents/scripts/wt.py api 57 --phase before --case "Comma in a name" --step POST /contacts -H "X-Firm-Id: 1" -d '{"name":"Murphy, Walsh & Co"}'
+agents/scripts/wt.py api 57 --phase before --case "Comma in a name" --expect '"Murphy, Walsh & Co"' --why "CSV needs quotes around a comma" GET /contacts/export -H "X-Firm-Id: 1"
+#   … fix, then the same calls on the fix (--expect is remembered):
+agents/scripts/wt.py fresh 57 --phase after
+agents/scripts/wt.py api 57 --phase after --case "Comma in a name" --step POST /contacts …
 ```
-It runs the command in the current folder (run it inside the worktree), saves the full output, records exit code and SHA, and prints the E-id to cite. `--note` covers non-command evidence (links, file:line).
+- `--expect` is the **correct** answer: `total=100.01` or `items.0.id=3` (JSON path, `.length` works), `status=422`, some text, or `not:text`. Repeat it for several conditions. Work it out from the issue and the rules, not from what the fix returns.
+- **Whole flow, not one call:** create → act → read, with `--step` on the set-up calls. After a write, read the record back with a GET in the same case; that is what was stored.
+- The tool refuses a "before" when the code already differs, an "after" on a stale server, and a changed request or expected answer between the two.
+- It needs `WT_SEED_CMD` ([PROJECT_SETUP §6](../PROJECT_SETUP.md)). Without one the database starts empty and the `--step` calls create the data.
+- **No endpoint for this bug (job, CLI)?** Run the real entry point: `wt.py api 57 --phase before --case … --expect … --no-api "reminders are sent by a nightly job" -- python -m app.jobs.reminders`.
+
+**2. Tests:** `wt.py evidence 57 "<claim>" --expect fail -- pytest -q tests/test_exports.py` on the old code, `--expect pass` on the fix. Run it inside the worktree. `--note "<file:line or link>"` logs something you read. Without `--expect` the run is only logged.
+
+**3. Conclusions:**
+```bash
+agents/scripts/wt.py finding 57 cause "<why these lines are wrong; other callers and siblings>" --log L4 --code app/exports/csv_writer.py:14-16   # line numbers on the base branch
+agents/scripts/wt.py suite 57                     # full suite; each failing test is run again on the base code, so "it failed before" is proved
+agents/scripts/wt.py finding 57 open "<not verified, or another bug with its issue number>"
+```
+`finding` refuses noise and anything that rests on a BLOCKED run. `--replace E6` rewrites one.
 
 ## Rules
-- **No secrets:** the helper redacts values after `*KEY*=`, `*TOKEN*=`, `*SECRET*=`, `*PASSWORD*=`, `Bearer …`, `password:`; still never run commands that print env files.
-- **Where IDs go:** everywhere we make a claim, but **never alone**. Say the finding in words, then the ID: "The export wrote four values under three headings (local evidence E-003)". Readers on GitHub can't open the log, so the PR body, and every comment that uses IDs, ends with an **Evidence summary** table: ID | What we ran or read | What it showed (key output quoted) | What it means ([PR_PROCESS](PR_PROCESS.md)).
-- **One format:** `E-001`, `E-022` (three digits, as `wt.py evidence` prints them). The scripts also read the older `E22`.
-- **Unsupported claims are prohibited:** cite E-ids or mark UNVERIFIED.
-- **Re-run, don't reuse:** after a code change, new evidence at the new SHA; old E-ids describe the old SHA.
-- Evidence is data, written by the agent that ran it; a Reviewer spot-checks it (re-runs one key command).
+- **No secrets:** auth, cookie, key and token headers are redacted, and so are values after `KEY=`, `TOKEN=`, `SECRET=`, `PASSWORD=` and `Bearer`. Still never run commands that print env files.
+- **IDs never alone, and only E-ids outside this folder.** Readers on GitHub can't open our files, so the PR says the finding and ends with an **Evidence summary** table: ID | What we ran or read | What it showed | What it means ([PR_PROCESS](PR_PROCESS.md)). Never cite an L-id in a PR.
+- **Re-run, don't reuse:** after a code change, run `fresh` and the `after` cases again. `wt.py check` flags results that belong to older code.
+- **Never fabricate.** A gap reads "Evidence unavailable — reason — next required action".
+- A Reviewer re-runs one API case and one test.
+- `wt.py check` fails on log noise in `EVIDENCE.md`, a write that was never read back, and, once a PR is recorded, fewer than 4 cases run before and after.
+- Old one-file `EVIDENCE.md`? `wt.py migrate` moves it word for word into the log (ids marked `old E1`) and starts a new one that says what is missing.

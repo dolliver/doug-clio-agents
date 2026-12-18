@@ -64,6 +64,7 @@ if [ "$MODE" = "--update" ]; then
   (cd "$TARGET" && find agents -type f ! -path '*/__pycache__/*' ! -name PROJECT_SETUP.new.md | sort) | while IFS= read -r f; do [ -e "$KIT/$f" ] || echo "left alone (not in the new kit): $f"; done
   echo "Update done: $n file(s) written.$([ -d "$BACKUP" ] && echo " Replaced versions: $BACKUP")"
   echo "Next, in $TARGET: agents/scripts/wt.py migrate && agents/scripts/wt-sync-kit --all && agents/scripts/wt.py check"
+  echo "migrate moves every old EVIDENCE.md into evidence_tracking_log.md, word for word, and starts a new EVIDENCE.md that lists what is missing. Then fill it: wt.py fresh + wt.py api (agents/shared/EVIDENCE.md). Set WT_SEED_CMD in agents/PROJECT_SETUP.md section 6."
   exit 0
 fi
 case "$MODE" in --repo) ;; *) echo "unknown option $MODE; use --repo, --update or --user"; exit 1 ;; esac

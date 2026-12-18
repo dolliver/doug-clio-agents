@@ -18,7 +18,7 @@ Issue: #57.
 - **Quotes in a name:** `"Quay" Trust` lost its quotes before. They are now doubled in the file and read back intact.
 - **Line break in a name:** this produced two rows before. It is now one quoted value that spans two lines, which spreadsheets accept but line-by-line scripts do not.
 - **Missing phone, and a firm with no contacts:** both were already correct and are now covered by tests.
-- **Another firm's contacts:** not tested here, because filtering happens in the query before this helper runs and the query is unchanged.
+- **Another firm's contacts:** filtering happens in the query before this helper runs. Exporting as firm 2 on the running server showed none of firm 1's contacts, before and after (local evidence E4).
 
 ### Test matrix
 
@@ -31,7 +31,7 @@ Issue: #57.
 | Missing phone | empty cell | empty cell | `test_missing_phone_is_empty_cell` |
 | No contacts | heading only | heading only | `test_empty_export_has_heading_only` |
 
-On the old code the first four fail: `4 failed, 2 passed` (local evidence E-003). With the fix all six pass: `6 passed` (E-004).
+On the old code the first four fail: `4 failed, 2 passed`. With the fix all six pass: `6 passed`. The comma case was also run through the real API (E1).
 
 ### Follow-ups
 
@@ -42,7 +42,7 @@ On the old code the first four fail: `4 failed, 2 passed` (local evidence E-003)
 
 | ID | What we ran or read | What it showed | What it means |
 |---|---|---|---|
-| E-003 | The six new tests on the old code | `4 failed, 2 passed` | The four bug cases fail for the right reason; the other two guard behaviour that already worked |
-| E-004 | The same six tests with the fix | `6 passed` | All variations behave as the table says |
+| E1 | Contact `Murphy, Walsh & Co` created and exported through the API, old code and fix | unquoted before, `"Murphy, Walsh & Co"` after | The running app has the bug, and the fix removes it |
+| E4 | The contacts export as firm 2, old code and fix | no `Murphy` in either file | One firm still can't see another's contacts |
 
 — Claude Developer (AI)

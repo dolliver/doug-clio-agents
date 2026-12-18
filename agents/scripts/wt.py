@@ -10,8 +10,14 @@ Usage:
   wt.py project <initiative> <worktree-slug> [--mode small|full]   create/repair a project folder (no worktree)
   wt.py register-session <S-id>|--master [--id <claude-session-id>] [--tab <name>]
   wt.py inbox <S-id|MASTER> "<msg>" [--from <S-id>]
-  wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high|medium|low]
-                 [--implication T] (-- <command...> | --note "<reference>")
+  wt.py evidence <key> "<claim>" [--expect fail|pass] [--role R] [--source path:line] [--observation T] [--confidence C]
+                 [--implication T] (-- <command...> | --note "<reference>")      log one run or note; --expect turns the result into a verdict
+  wt.py fresh <key> --phase before|after         restart on a new, seeded database: the old code (before) or the fix (after)
+  wt.py api <key> --phase before|after --case "<name>" --expect "<json.path=value | status=N | text | not:text>" [--expect ...]
+            [--why "<why that is right>"] [--service backend] METHOD /path [-H "Name: value"]... [-d '<json>'|@file]
+            --step = a set-up call of the case, not judged;  --no-api "<reason>" -- <command> = a job or CLI instead of a request
+  wt.py finding <key> cause|regressions|open "<text>" [--log L3,L4] [--code path:first-last] [--replace E5]   write it into EVIDENCE.md
+  wt.py suite <key> [-- <test command>]          full suite; each failing test is run again on the base code
   wt.py smoke <key> [service] [url-path]         curl the worktree server, only if its port is uniquely leased
   wt.py pr-lint <body|guide|details> <file> [--issue N] [--docs-only]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
   wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
@@ -20,8 +26,9 @@ Usage:
   wt.py base                                     print the branch worktrees start from, e.g. origin/master
   wt.py check                                    verify the acceptance criteria
 <key> = issue number, initiative id (issue-03), session label (S1-issue-03) or worktree slug."""
-import calendar, fcntl, glob, json, os, re, shlex, signal, socket, subprocess, sys, time, urllib.request
+import calendar, fcntl, glob, hashlib, json, os, re, shlex, signal, socket, subprocess, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 # ---- config: agents/PROJECT_SETUP.md `env` block, overridden by environment variables ----
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # <repo>/agents
@@ -64,11 +71,11 @@ for _n in SERVICES:
     if not svc(_n, "CMD"): sys.exit(f"WT_SERVICES names {_n}, but SVC_{_n.upper()}_CMD is missing")
 DB_PREFIX = cfg("WT_DB_PREFIX", "app"); DB_CREATE = cfg("WT_DB_CREATE_CMD", ""); DB_DROP = cfg("WT_DB_DROP_CMD", "")
 STATUSES = {"leased", "running", "in review", "merged", "released", "parked", "CONFLICTED"}
-REQUIRED = ("README.md", "STATUS.md", "SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "TRACKER.md", "EVIDENCE.md", "DECISIONS.md", "REVIEW.md")
+REQUIRED = ("README.md", "STATUS.md", "SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "TRACKER.md", "EVIDENCE.md", "evidence_tracking_log.md", "DECISIONS.md", "REVIEW.md")
 LEDGER_FIELDS = ("Master Orchestrator Session ID", "Main Session ID", "Subagent/agent IDs", "Initiative", "Worktree slug", "Worktree path",
                  "Issue", "PR", "Branch", "Port", "Status", "Project folder", "Evidence IDs", "Decision IDs", "Last activity", "Next action")
 UNAVAILABLE = "Evidence unavailable — {reason} — {action}"
-E_HEAD = re.compile(r"^## (E-?\d+)", re.M); D_HEAD = re.compile(r"^## (D-?\d+)", re.M)
+D_HEAD = re.compile(r"^## (D-?\d+)", re.M)
 
 def ini_id(issue):
     n = str(issue).lstrip("#"); return f"issue-{int(n):02d}" if n.isdigit() else f"issue-{n}"
@@ -76,8 +83,8 @@ def norm(key):
     """3, 03, #3, issue-3 and issue-03 all mean issue-03; S1-issue-3 means S1-issue-03."""
     k = str(key).lstrip("#")
     if k.isdigit(): return ini_id(k)
-    m = re.fullmatch(r"((?:S\d+-)?)issue-(\d+)", k)
-    return f"{m.group(1)}{ini_id(m.group(2))}" if m else k
+    m = re.fullmatch(r"(?:S-?0*(\d+)-)?issue-(\d+)(-base)?", k)
+    return (f"S{m.group(1)}-" if m.group(1) else "") + ini_id(m.group(2)) + (m.group(3) or "") if m else k
 def now(): return datetime.now(timezone.utc)
 def iso(t): return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 def alive(pid):
@@ -128,6 +135,10 @@ class Registry:
         return next((r for r in self.active() if key in (r["initiative"], r.get("sid"), r["wt_slug"])), None)
 
 def ids_in(path, pat): return ", ".join(pat.findall(open(path).read())) if os.path.exists(path) else ""
+def evidence_ids(d):
+    p = os.path.join(d, "evidence", "findings.json")
+    if not os.path.exists(p): return ""
+    s = json.load(open(p)); return ", ".join(sorted([x["id"] for x in s["cases"] + s["findings"] if x.get("id")], key=lambda x: int(x[1:])))
 def svc_summary(r):
     out = []
     for n, v in r["services"].items():
@@ -153,7 +164,7 @@ def write_ledger(reg):
         main_id = se.get("session_id") or UNAVAILABLE.format(reason="Main Session not registered", action=f"run wt.py register-session {r.get('sid')}")
         L.append("| " + " | ".join([main_id, r.get("subagents") or "none running", f"{r['initiative']} ({r.get('sid')})", r["wt_slug"], r["path"], f"#{r['issue']}", r.get("pr") or "no PR yet", r["branch"],
                  svc_summary(r) if r.get("services") else f"{r['port']} private, pid {pid}", st, os.path.relpath(proj, MAIN) + "/",
-                 ids_in(os.path.join(proj, "EVIDENCE.md"), E_HEAD) or "none yet", ids_in(os.path.join(proj, "DECISIONS.md"), D_HEAD) or "none yet",
+                 evidence_ids(proj) or "none yet", ids_in(os.path.join(proj, "DECISIONS.md"), D_HEAD) or "none yet",
                  upd or "-", r.get("next") or "set with wt.py update <key> next=…"]) + " |")
     L += ["", "Routing: `wt.py inbox MASTER \"…\"` reaches the Master; `wt.py inbox <S-id> \"…\"` reaches a Main Session. Lease start/expiry: leases.json."]
     open(LEDGER, "w").write("\n".join(L) + "\n")
@@ -170,24 +181,24 @@ def project_files(initiative, wt_slug, mode, row, reason):
     na = lambda what, act: UNAVAILABLE.format(reason=f"{what} {reason}", action=act)
     br = row["branch"] if row else na("branch:", "run wt.py up")
     port = row["port"] if row else na("port:", "run wt.py up")
-    sid = row.get("sid") if row else na("session label:", "lease with wt.py up --owner S<n>/Role")
+    sid = row.get("sid") if row else na("session label:", "lease with wt.py up --owner S1/Main")
     iss = f"#{row['issue']}" if row else (f"#{initiative.split('-')[-1].lstrip('0') or '0'}" if initiative.startswith("issue-") else na("issue link:", "add the GitHub issue number"))
     return {
         "README.md": f"# {initiative}: {wt_slug}\n\n- Initiative: {initiative}\n- Issue: {iss} (every PR body says `Closes {iss}` or `Refs {iss}`)\n- Mode: {mode}\n- Session label: {sid}\n"
                      f"- Main Session ID: recorded in ../../agent-control/ledger.md (row {initiative}) by wt.py register-session\n"
                      f"- Master Orchestrator Session ID: ../../agent-control/ledger.md (Master row)\n- Worktree slug: {wt_slug}\n"
                      f"- Worktree: ./worktree (symlink, visibility only; artefacts stay here)\n- Branch: {br}\n- Port: {port} (private)\n"
-                     f"- Status: STATUS.md\n- Evidence: EVIDENCE.md + evidence/ · Decisions: DECISIONS.md · Tracker: TRACKER.md\n",
+                     f"- Status: STATUS.md\n- Evidence: EVIDENCE.md (findings) · evidence_tracking_log.md (every run) · evidence/ (raw output) · Decisions: DECISIONS.md · Tracker: TRACKER.md\n",
         "STATUS.md": f"# Status: {initiative} ({iss})\n\n- Issue: {iss} · PR: none yet (record it with wt.py update {initiative} pr=URL)\n- Last update: {iso(now())}\n- Phase: leased\n- Done: worktree and project folder created\n"
-                     f"- In progress: {na('validation', 'Tester reproduces the issue and logs it with wt.py evidence')}\n- Pending on Doug: none yet\n- Next action: validate the issue\n",
+                     f"- In progress: {na('validation', 'Tester reproduces the issue on the real API with wt.py fresh + wt.py api --phase before')}\n- Pending on Doug: none yet\n- Next action: validate the issue\n",
         "SUMMARY.md": f"# Summary: {initiative} ({iss})\n\n- Issue: {iss}\n- What users saw (concrete example): {na('problem statement', 'Researcher reads the issue')}\n- Root cause in plain words: {na('root cause', 'Researcher traces the code path')}\n"
-                      f"- What the evidence showed, in words (E-ids after each finding): {na('reproduction', 'log with wt.py evidence')}\n- Impact: {na('impact', 'size it after reproduction')}\n"
+                      f"- What the evidence showed, in words (E-ids after each finding): {na('reproduction', 'copy it from EVIDENCE.md')}\n- Impact: {na('impact', 'size it after reproduction')}\n"
                       f"- Decision: {na('decision', 'record in DECISIONS.md')}\n- Fix / PR: {na('fix', 'after the ack')}\n",
         "FINDINGS.md": f"# Findings: {initiative}\n\n| # | Finding | Evidence IDs | Verified |\n|---|---|---|---|\n| F0 | {na('findings', 'Researcher/Tester append rows with E-ids')} | none | no |\n",
-        "TEST_PLAN.md": f"# Test plan: {initiative}\n\nReproduction first, then at least 3-5 variations, each run before AND after the fix.\n\n| T | Case | Input | Before the fix (output, E-id) | After the fix (output, E-id) | Test name | Kept in repo tests? |\n|---|---|---|---|---|---|---|\n"
+        "TEST_PLAN.md": f"# Test plan: {initiative}\n\nReproduction first, then at least 3-5 variations, each run before AND after the fix: on the real API (wt.py api) and as a test.\n\n| T | Case | Input | Before the fix (output, E-id) | After the fix (output, E-id) | Test name | Kept in repo tests? |\n|---|---|---|---|---|---|---|\n"
                         f"| T0 | {na('test cases', 'Tester adds the reproducing test as T1')} | - | - | - | - | - |\n\nSkipped variations and why: {na('picker review', 'go through the list in agents/shared/CHECKS_AND_TESTS.md')}\n",
         "TRACKER.md": f"# Tracker: {initiative}\n\n| When | What | Who | Evidence IDs | Status |\n|---|---|---|---|---|\n| {iso(now())} | project folder created | wt.py | none | done |\n",
-        "EVIDENCE.md": f"# Evidence: {initiative}\n\nAppend-only, written by `wt.py evidence` (fields: Evidence ID, timestamp, source, command/test, output excerpt, observation, confidence, implication). Raw outputs in evidence/.\n\n",
+        "EVIDENCE.md": evidence_seed(initiative), LOGFILE: log_seed(initiative),
         "DECISIONS.md": f"# Decisions: {initiative}\n\nFields per decision: Decision ID · Problem · Options · Trade-offs · Recommendation · Evidence IDs · User choice · Reason.\n\n"
                         f"No decisions yet: {na('decisions', 'add D-1 when Doug must choose')}\n",
         "REVIEW.md": f"# Review: {initiative}\n\n| Round | Head | Verdict | Findings (E-ids) | Resolution (E-ids) |\n|---|---|---|---|---|\n"
@@ -231,31 +242,409 @@ def task_dir(key):
     if hits: return os.path.join(PROJECTS_DIR, hits[0])
     sys.exit(f"no project folder for {key}; run wt.py up or wt.py project")
 
-# ---- evidence ----
+# ---- evidence: evidence_tracking_log.md (L-ids, everything) and EVIDENCE.md (E-ids, findings only); rules: shared/EVIDENCE.md ----
 _SECRET = re.compile(r"(?i)((?:[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*)(\S+)|(bearer\s+)(\S+)|((?:password|token|secret)\"?\s*[:=]\s*\"?)([^\"\s,]+)")
 _URLPW = re.compile(r"(://[^:/\s@]*:)[^@\s/]+@")   # user:password@ in a URL
+_SECRET_HEADER = re.compile(r"(?i)auth|key|token|secret|cookie|session|password|signature")
 def redact(t): return _SECRET.sub(lambda m: (m.group(1) or m.group(3) or m.group(5)) + "[REDACTED]", _URLPW.sub(r"\1[REDACTED]@", t))
 
-def evidence(key, claim, cmd, note, role, source, observation, confidence, implication):
-    d = task_dir(key); log = os.path.join(d, "EVIDENCE.md"); os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
-    sha = sh("git rev-parse --short HEAD", check=False).stdout.strip() or "n/a"; br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"
-    miss = lambda what: UNAVAILABLE.format(reason=f"{what} not given", action=f"re-log with --{what}")
-    with open(log, "a+") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX); fh.seek(0)
-        eid = f"E-{max([int(re.sub(r'[^0-9]', '', x)) for x in E_HEAD.findall(fh.read())] or [0]) + 1:03d}"   # also reads old E1 / E22 ids
-        if note is not None: cmd_txt, excerpt, result = "none (reference)", redact(note), "reference"
+LOGFILE = "evidence_tracking_log.md"; V2 = "<!-- evidence format 2: the parts between wt markers are written by wt.py; text you add outside them is kept -->"
+L_HEAD = re.compile(r"^## (L\d+)", re.M); OLD_ID = re.compile(r"^(#+ +)(E-?\d+)\b", re.M)
+NOISE = re.compile(r"(?i)\b(?:ruff|flake8|mypy|lint(?:er|ing)?|git (?:log|diff|status|commit|show|add|push|rebase)|pip install|npm (?:ci|install)|uv sync|poetry install|diff ?stat|warnings summary|DeprecationWarning|typo|BLOCKED|exit (?:code )?\d+)\b")
+SETUP_CMD = re.compile(r"(?:^|[;&|]\s*|\s-m\s+)(?:\S*/)?(?:ruff|flake8|mypy|black|isort|pre-commit|git|pip3?|uv|poetry install|npm (?:ci|install|run lint)|apt(?:-get)?|brew|venv|docker)\b")
+SECT = {"glance": "At a glance", "bug": "The bug on the real API", "cause": "The cause", "cases": "Before and after, on the real API", "regressions": "Regressions", "open": "Not verified, and other bugs found"}
+
+def evidence_seed(initiative, reason="not recorded yet", first=1):
+    L = [f"# Evidence: {initiative}", V2, "", f"For a person deciding two things: is the bug real, and does the fix work? Findings only. Every attempt, setup step, lint run and git command is in [{LOGFILE}]({LOGFILE}) (L-ids).", ""]
+    for k, title in SECT.items(): L += [f"## {title}", f"<!-- wt:{k} -->", missing(k, reason), f"<!-- /wt:{k} -->", ""]
+    return "\n".join(L)
+def missing(k, reason="not recorded yet"):
+    what, act = {"glance": ("no case run yet", "reproduce the reported bug with wt.py api --phase before"), "bug": ("the reported request has not been run", "wt.py fresh <key> --phase before, then wt.py api <key> --phase before"),
+                 "cause": ("cause", "wt.py finding <key> cause with --code file:lines"), "cases": ("no before/after case", "run the reported case and 3-5 edge cases with wt.py api"),
+                 "regressions": ("the full suite has not been compared with the base branch", "wt.py suite <key>"), "open": ("nothing listed", "wt.py finding <key> open with what was not verified, and any other bug found")}[k]
+    return UNAVAILABLE.format(reason=what if reason == "not recorded yet" else f"{what} ({reason})", action=act.replace("<key>", "KEY"))
+def log_seed(initiative): return f"# Evidence tracking log: {initiative}\n\nEverything that was run, in order: attempts, retries, setup, lint, git. Append-only, written by wt.py. Raw output: evidence/. The findings are in [EVIDENCE.md](EVIDENCE.md); read that first.\n\n"
+
+class Ev:
+    """evidence/findings.json under a lock: cases, findings and log verdicts. save() re-renders the marked parts of EVIDENCE.md."""
+    def __init__(self, d): self.d = d; self.p = os.path.join(d, "evidence", "findings.json")
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.p), exist_ok=True); self.f = open(os.path.join(self.d, "evidence", ".lock"), "w"); fcntl.flock(self.f, fcntl.LOCK_EX)
+        self.s = json.load(open(self.p)) if os.path.exists(self.p) else {"next": 1, "logs": {}, "cases": [], "findings": []}
+        return self
+    def __exit__(self, *a): fcntl.flock(self.f, fcntl.LOCK_UN); self.f.close()
+    def new_id(self): n = self.s["next"]; self.s["next"] = n + 1; return f"E{n}"
+    def save(self):
+        json.dump(self.s, open(self.p, "w"), indent=1, ensure_ascii=False); p = os.path.join(self.d, "EVIDENCE.md")
+        t = open(p).read() if os.path.exists(p) else ""
+        if V2 not in t:
+            if t.strip(): sys.exit(f"{p} is in the old format; run wt.py migrate first (nothing is lost: it moves the old text to {LOGFILE})")
+            t = evidence_seed(os.path.basename(self.d).split("--")[0])
+        for k, body in render(self.s).items():
+            a, b = f"<!-- wt:{k} -->", f"<!-- /wt:{k} -->"
+            if a in t and b in t: t = t[:t.index(a) + len(a)] + "\n" + body + "\n" + t[t.index(b):]
+            else: t += f"\n## {SECT[k]}\n{a}\n{body}\n{b}\n"
+        open(p, "w").write(t)
+    def log(self, title, verdict, fields, excerpt, raw=None, setup=False):
+        """Append one L-entry; raw = (slug, text) is saved in evidence/."""
+        p = os.path.join(self.d, LOGFILE); old = open(p).read() if os.path.exists(p) else ""
+        if not old.strip(): open(p, "w").write(log_seed(os.path.basename(self.d).split("--")[0]))
+        lid = f"L{max([int(x[1:]) for x in L_HEAD.findall(old)] or [0]) + 1}"
+        if raw:
+            fn = f"{lid}-{re.sub(r'[^a-z0-9]+', '-', raw[0].lower())[:50].strip('-') or 'out'}.txt"; open(os.path.join(self.d, "evidence", fn), "w").write(raw[1]); fields = fields + [("Raw output", f"evidence/{fn}")]
+        fence = "````" if "```" in excerpt else "```"
+        open(p, "a").write("\n".join([f"## {lid} {title}", f"- Verdict: {verdict}"] + [f"- {k}: {v}" for k, v in fields if v] + ([fence, excerpt, fence] if excerpt else []) + ["", ""]))
+        self.s["logs"][lid] = {"verdict": verdict, "setup": setup}; return lid
+
+# what a command's result means
+_WARN = re.compile(r"=+ warnings summary.*?(?=\n=+ |\n(?:FAILED|ERROR) |\n\d+ (?:passed|failed)|\Z)", re.S)
+def denoise(out):
+    out = re.sub(r"\x1b\[[0-9;]*m", "", out); out = _WARN.sub("", out)
+    return "\n".join(l for l in out.splitlines() if l.strip() and not re.search(r"DeprecationWarning|PytestUnraisable|-- Docs: https://docs.pytest|^\s*warnings\.warn|^[.FEsx]+\s+\[\s*\d+%\]$", l))
+def relevant(out, n=14):
+    """The lines that decide the result: assertion lines, failed tests and the summary; otherwise the last lines."""
+    ls = denoise(out).splitlines(); keep = [l for l in ls if re.match(r"(>|E)\s", l) or re.match(r"(FAILED|ERROR)\b", l) or re.search(r"\b\d+ (passed|failed|errors?)\b|^\S+\.py:\d+: \w+", l)]
+    ls = keep or ls; return "\n".join(l[:300] for l in (ls if len(ls) <= n else ls[:n - 4] + ["…"] + ls[-3:]))
+SETUP_ERR = r"(?:ImportError|ModuleNotFoundError|SyntaxError|IndentationError|NameError|fixture '[^']+' not found)"
+def classify(cmd, rc, out):
+    """-> (pass|assert|blocked, why). Only a failed assertion, or a crash inside the app, counts as the test failing for a real reason."""
+    if rc in (126, 127) or rc < 0: return "blocked", "the command could not run"
+    py = "pytest" in cmd or "short test summary" in out or re.search(r"\b\d+ (?:passed|failed|deselected)\b.* in [\d.]+s", out)
+    if py:
+        n = lambda w: int((re.findall(rf"\b(\d+) {w}", out) or ["0"])[-1])
+        if rc == 0: return ("pass", "") if n("passed") or re.search(r"^[.sxX]*\.[.sxX]*(?:\s+\[|$)", out, re.M) else ("blocked", "no test ran to a result (skipped, deselected or none found)")
+        why = {2: "pytest stopped before the tests (collection error or interrupted)", 3: "pytest internal error", 4: "wrong pytest arguments or path", 5: "no test matched"}.get(rc)
+        if why: return "blocked", why
+        if re.search(r"^E\s+(?:assert\b|AssertionError|Failed:|Failed\b)|^\S+\.py:\d+: (?:AssertionError|Failed)\b|^FAILED .* - (?:assert\b|AssertionError|Failed:)", out, re.M): return "assert", ""
+        if not n("failed") and not re.search(r"^FAILED ", out, re.M): return "blocked", "the test errored during setup, before it checked anything"
+        if re.search(r"^(?:E\s+|FAILED .* - )" + SETUP_ERR, out, re.M): return "blocked", "import, name or syntax error, not a failed check"
+        crash = [f for f, e in re.findall(r"^(\S+\.py):\d+: (\w+)", out, re.M) if not is_test(f)]
+        return ("assert", f"the app crashed in {crash[-1]}") if crash else ("blocked", "the test failed, but not on an assertion")
+    if rc == 0: return "pass", ""
+    if re.search(SETUP_ERR + r"|command not found|No such file|[Uu]sage:|Cannot find module", out): return "blocked", "setup or command error"
+    if re.search(r"AssertionError|FAILED \(|Tests?:?\s+.*\bfail|\d+ fail(?:ed|ing)", out): return "assert", ""
+    return "blocked", "it failed, but not as a test; for a job or CLI use wt.py api … -- <command>"
+
+def evidence(key, claim, cmd, note, role, source, observation, confidence, implication, expect):
+    d = task_dir(key); sha = head_of("."); br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"; raw = None; setup = False; out = ""
+    if note is not None: verdict, excerpt, cmd_txt = "NOTE (read, not run)", redact(note), ""
+    else:
+        r = subprocess.run(cmd, shell=True, text=True, capture_output=True); out = redact(r.stdout + r.stderr); cmd_txt = f"`{redact(cmd)}`"; setup = bool(SETUP_CMD.search(cmd)) and "pytest" not in cmd
+        kind, why = classify(cmd, r.returncode, out); raw = (claim, f"$ {redact(cmd)}\n# {br}@{sha} exit={r.returncode}\n{out}"); excerpt = relevant(out)
+        if not expect: verdict = f"{'OK' if r.returncode == 0 else 'DID NOT SUCCEED'} (setup or exploration: no --expect given, so this proves nothing about the bug)"
+        elif kind == "blocked" or setup: verdict = f"BLOCKED ({why or 'a setup, lint or git command cannot show the bug'}); nothing is proved"
+        elif expect == "fail": verdict = f"BUG REPRODUCED (the test fails, as it should on the old code{'; ' + why if why else ''})" if kind == "assert" else "NOT REPRODUCED (the test passes on this code)"
+        else: verdict = None
+    with Ev(d) as ev:
+        if verdict is None:
+            before = ev.s.setdefault("reproduced", {}).get(cmd)
+            verdict = (f"FIXED (failed before in {before}, passes now)" if before else "PASSED (as expected; no earlier failing run of this command)") if kind == "pass" else \
+                      (f"STILL BROKEN (failed in {before} and still fails)" if before else "FAILED UNEXPECTEDLY (is it a REGRESSION? `wt.py suite` runs the same tests on the base branch)")
+        lid = ev.log(redact(claim), verdict, [("When", f"{iso(now())} · {role} · {br}@{sha}"), ("Command", cmd_txt), ("Source", source), ("Observation", redact(observation or "")), ("Confidence", confidence), ("Implication", implication)], excerpt, raw, setup)
+        if verdict.startswith("BUG REPRODUCED"): ev.s.setdefault("reproduced", {})[cmd] = lid
+        ev.save()
+    touch(key); print(f"{lid} {verdict}")
+    if excerpt and note is None: print(excerpt)
+
+# which code is being served
+def is_test(f): return bool(re.search(r"(^|/)(tests?|__tests__|spec|e2e)/|(^|/)(test_[^/]*|conftest)\.py$|_test\.\w+$|\.(test|spec)\.\w+$", f))
+def merge_base(path):
+    b = sh(f'git merge-base HEAD "{base_ref()}"', cwd=path, check=False).stdout.strip()
+    return b or sys.exit(f"no common commit between {path} and {base_ref()}")
+def changed_code(path):
+    """Files that differ from the base commit (committed or not), without tests, docs and the kit."""
+    z = lambda c: [x for x in sh(c, cwd=path).stdout.split("\0") if x]
+    files = z(f"git diff --name-only -z {merge_base(path)}") + z("git ls-files -z -o --exclude-standard")
+    return sorted({f for f in files if not is_doc(f) and not is_test(f) and not f.startswith(("agents/", ".github/", ".claude/", ".vscode/"))})
+def fingerprint(path):
+    h = hashlib.sha1(); files = changed_code(path)
+    for f in files:
+        p = os.path.join(path, f); h.update(f.encode() + b"\0"); h.update(open(p, "rb").read() if os.path.isfile(p) else b"(deleted)")
+    return h.hexdigest()[:12] if files else ""
+def head_of(path):
+    s = sh("git rev-parse --short HEAD", cwd=path, check=False).stdout.strip() or "n/a"
+    return s + ("+uncommitted" if sh("git status --porcelain -uno", cwd=path, check=False).stdout.strip() else "")
+
+def base_worktree(key):
+    """A temporary detached worktree on the commit this branch started from: own lease, port and database. Removed by wt-down."""
+    with Registry() as reg:
+        r = reg.get(key); ini = r["initiative"] + "-base"; b = reg.get(ini); want = merge_base(r["path"])
+        if b and sh("git rev-parse HEAD", cwd=b["path"], check=False).stdout.strip() == want: return b
+        if b: stop(b); reg.save()
         else:
-            r = subprocess.run(cmd, shell=True, text=True, capture_output=True); out = redact(r.stdout + r.stderr)
-            slug = re.sub(r"[^a-z0-9]+", "-", claim.lower())[:40].strip("-") or "out"; f = os.path.join(d, "evidence", f"{eid}-{slug}.txt")
-            open(f, "w").write(f"$ {redact(cmd)}\n# {br}@{sha} exit={r.returncode}\n{out}")
-            cmd_txt = f"`{redact(cmd)}`"; excerpt = "\n".join(out.strip().splitlines()[-8:])
-            result = f"exit {r.returncode} ({'PASS' if r.returncode == 0 else 'FAIL'}); raw output: evidence/{os.path.basename(f)}"
-        fh.write("\n".join([f"## {eid}", f"- Timestamp: {iso(now())} · Role: {role} · Ran on: {br}@{sha}", f"- Claim: {redact(claim)}",
-                            f"- Source: {source or miss('source')}", f"- Command/test: {cmd_txt}", f"- Result: {result}",
-                            "- Output excerpt:", "```", excerpt or "(empty)", "```", f"- Observation: {redact(observation or claim)}",
-                            f"- Confidence: {confidence or miss('confidence')}", f"- Implication: {implication or miss('implication')}", "", ""]))
-        fcntl.flock(fh, fcntl.LOCK_UN)
-    touch(key); print(eid)
+            b = dict(r, initiative=ini, wt_slug=r["wt_slug"] + "-base", sid=f"{r['sid']}-base", branch="(detached, base code)", path=os.path.join(WT_ROOT, r["wt_slug"] + "-base"), base_of=r["initiative"],
+                     port=next_port(reg), pid=None, pr="", next="temporary: the old code, for before results", status="leased", started=iso(now()), updated=iso(now()))
+            for k in ("database", "served", "services", "pstart"): b.pop(k, None)
+            b["db"] = os.path.join(b["path"], ".wt", "dev.db")
+            if SERVICES: lease_services(reg, b)
+            g = sh(f'git worktree add -q --detach "{b["path"]}" {want}', cwd=MAIN, check=False)
+            if g.returncode: sys.exit(f"git worktree add for the base code failed:\n{g.stderr.strip()}")
+            reg.rows.append(b)
+        reg.save()
+    g = sh(f"git checkout -q --detach {want}", cwd=b["path"], check=False)
+    if g.returncode: sys.exit(f"{b['path']}: cannot move to the new base commit:\n{g.stderr.strip()}")
+    os.makedirs(os.path.join(b["path"], ".wt"), exist_ok=True)
+    if os.path.exists(os.path.join(MAIN, ".env")): sh(f'cp "{MAIN}/.env" "{b["path"]}/.env"')
+    print(f"base code {want[:7]} in {b['path']}; installing ..."); x = sh(INSTALL_CMD, cwd=b["path"], check=False)
+    for n in [n for n in (needs(pick(None)) if SERVICES else []) if n != "database" and svc(n, "INSTALL")]:
+        if not x.returncode: x = sh(f"cd {shlex.quote(svc(n, 'DIR', '.'))} && {svc(n, 'INSTALL')}", cwd=b["path"], check=False)
+    if x.returncode: sys.exit(f"BLOCKED: install failed for the base code: {redact((x.stdout + x.stderr)[-1500:])}\nwt.py down {ini} --force, fix the cause, then run fresh again")
+    return b
+
+def fresh(key, phase):
+    """Restart a server on a newly created and seeded database: the base code for `before`, the fixed code for `after`."""
+    with Registry() as reg: r = reg.get(key)
+    if not r or r.get("base_of"): sys.exit(f"no active lease for {key} (use the issue's own key)")
+    key = r["initiative"]; diff = changed_code(r["path"])
+    if phase == "after" and not diff: sys.exit(f"{key}: no server code differs from the base commit yet, so there is no `after`")
+    if "{db}" not in DB_URL and not ("{dbname}" in DB_URL and DB_CREATE and DB_DROP):
+        sys.exit("cannot promise a fresh database: WT_DATABASE_URL needs {db}, or {dbname} with WT_DB_CREATE_CMD and WT_DB_DROP_CMD (PROJECT_SETUP section 6)")
+    t = base_worktree(key) if phase == "before" and diff else r; tk = t["initiative"]
+    with Registry() as reg:
+        for x in (reg.get(tk), reg.get(key + "-base")):
+            if x: stop(x); x["status"] = "leased"; x.pop("served", None)
+        t = reg.get(tk)
+        if (t.get("database") or {}).get("created"):
+            drop_db(reg, t)
+            if t["database"].get("created"): reg.save(); sys.exit(f"{tk}: the old database could not be dropped; no fresh start")
+        t.pop("database", None); reg.save()
+    for f in [t["db"] + s for s in ("", "-wal", "-shm", "-journal")]:
+        if os.path.isfile(f): os.remove(f)
+    seeds = [c for c in ("WT_MIGRATE_CMD", "WT_SEED_CMD") if cfg(c, "")]
+    if not SERVICES or "database" not in needs(pick(None)): prepare_db(tk)
+    if not SERVICES and seeds and "{db}" in DB_URL and not os.path.exists(t["db"]):
+        sys.exit(f"BLOCKED: migrate/seed ran, but {t['db']} does not exist: the app ignores DATABASE_URL. Set WT_ENV=<its variable>={{dburl}} in PROJECT_SETUP section 6")
+    if SERVICES: start_services(tk, pick(None))
+    else: start(tk); wait_up(tk)
+    with Registry() as reg: reg.get(tk)["served"] = {"phase": phase, "code": fingerprint(t["path"]), "sha": head_of(t["path"]), "at": iso(now()), "calls": 0}; reg.save()
+    print(f"{phase}: {tk} serves {'the fix' if phase == 'after' else 'the base code'} ({head_of(t['path'])}) on a fresh database" + ("" if seeds else " (EMPTY: set WT_SEED_CMD, or create the data with --step calls)"))
+def wait_up(key):
+    with Registry() as reg: r = reg.get(key)
+    t0 = time.time()
+    while not listening(r["port"]):
+        try: os.waitpid(r["pid"], os.WNOHANG)
+        except OSError: pass
+        if not ours(r) or time.time() - t0 > 60:
+            last = redact("\n".join(open(os.path.join(r["path"], ".wt", "server.log"), errors="replace").read().strip().splitlines()[-8:])); sys.exit(f"BLOCKED: {key}: the server did not come up\n{last}")
+        time.sleep(0.2)
+
+# one request (or command) as a before/after case
+def dig(j, path):
+    for k in re.findall(r"[^.\[\]]+", path):
+        if k == "length" and isinstance(j, (list, dict, str)) and not (isinstance(j, dict) and k in j): j = len(j)
+        elif isinstance(j, list) and re.fullmatch(r"-?\d+", k) and -len(j) <= int(k) < len(j): j = j[int(k)]
+        elif isinstance(j, dict) and k in j: j = j[k]
+        else: raise KeyError(k)
+    return j
+def same(v, want):
+    if isinstance(v, (Decimal, int)) and not isinstance(v, bool):
+        try: return Decimal(v) == Decimal(want)
+        except ArithmeticError: return False
+    return v == want if isinstance(v, str) and v == want else json.dumps(v, default=str, ensure_ascii=False).strip('"') == want.strip('"')
+def judge(expects, status, body):
+    """-> (all correct?, what we got, in short)"""
+    try: j = json.loads(body, parse_float=Decimal)
+    except ValueError: j = None
+    good, got = True, []
+    for e in expects:
+        m = re.fullmatch(r"([\w.\[\]-]+)=(.*)", e, re.S)
+        if m and m.group(1) in ("status", "exit"): good &= str(status) == m.group(2); continue
+        if m and j is not None:
+            try: v = dig(j, m.group(1)); good &= same(v, m.group(2)); got.append(f"{m.group(1)} = {json.dumps(v, default=str, ensure_ascii=False)[:120]}" if not isinstance(v, Decimal) else f"{m.group(1)} = {v}")
+            except KeyError: good = False; got.append(f"{m.group(1)} is missing")
+            continue
+        neg = e.startswith("not:"); t = e[4:] if neg else e; hit = t in body; good &= hit != neg; got.append(f"{'contains' if hit else 'does not contain'} \"{t[:80]}\"")
+    if not got: b = re.sub(r"\s+", " ", body); got.append(b if len(b) <= 70 else b[:70] + "…")
+    return good, "; ".join(got)
+def call(method, url, headers, data):
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a): return None
+    rq = urllib.request.Request(url, method=method, headers=headers, data=data.encode() if data is not None else None)
+    try: x = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(rq, timeout=30)
+    except urllib.error.HTTPError as e: x = e
+    return x.code if isinstance(x, urllib.error.HTTPError) else x.status, x.read().decode("utf-8", "replace")
+
+def api(key, phase, case, expects, why, step_only, service, role, method, path, headers, data, command, no_api):
+    with Registry() as reg:
+        reconcile_ports(reg); reg.save(); own = reg.get(key)
+        if not own or own.get("base_of"): sys.exit(f"no active lease for {key}")
+        base = reg.get(own["initiative"] + "-base")
+    d = os.path.join(PROJECTS_DIR, own["project"]); key = own["initiative"]; diff = changed_code(own["path"]); hint = f"run: wt.py fresh {key} --phase {phase}"
+    r = base if phase == "before" and base and (base.get("served") or {}).get("phase") == "before" else own; s = r.get("served")
+    if phase == "before" and r is own and diff: sys.exit(f"refused: the worktree's server code already differs from the base commit ({', '.join(diff[:4])}), so this would not be a `before`. {hint} (it starts the old code in a temporary worktree)")
+    if not s or s["phase"] != phase: sys.exit(f"refused: no fresh `{phase}` server. {hint}")
+    if fingerprint(r["path"]) != s["code"]: sys.exit(f"refused: the code changed after the `{phase}` server started, so it may serve old code. {hint}")
+    if not running(r): sys.exit(f"refused: the `{phase}` server is not running. {hint}")
+    sent = {}
+    if command is None:
+        n = service or next((n for n, v in r.get("services", {}).items() if v.get("port")), None); v = r["services"].get(n) or {} if r.get("services") else r
+        if not v.get("port") or not ours(v): sys.exit(f"refused: service {n} has no live port. {hint}")
+        for h in headers: k, _, x = h.partition(":"); sent[k.strip()] = x.strip()
+        if data and data.startswith("@"): data = open(data[1:]).read()
+        if data is not None and not any(k.lower() == "content-type" for k in sent): sent["Content-Type"] = "application/json"
+        shown = [f"{k}: {'[REDACTED]' if _SECRET_HEADER.search(k) else redact(x)}" for k, x in sent.items()]
+        req = f"{method} {redact(path)}"; full = req + "".join("\n" + h for h in shown) + (f"\n\n{redact(data)}" if data is not None else "")
+        try: status, body = call(method, f"http://127.0.0.1:{v['port']}{path}", sent, data); blocked = ""
+        except Exception as e: status, body, blocked = 0, str(e), f"no HTTP response: {e}"
+        if not blocked and status in (400, 401, 403, 404, 405, 415, 422) and not any(e.startswith("status=") for e in expects): blocked = f"HTTP {status}: the request was refused, so the case did not run. If the refusal is the result you are testing, add --expect status=<code>"
+    else:
+        req = full = redact(command); x = subprocess.run(activate(r) + command, shell=True, cwd=r["path"], env=svc_env(r), text=True, capture_output=True, stdin=subprocess.DEVNULL); status, body = x.returncode, x.stdout + x.stderr
+        blocked = "the command could not run" if status in (2, 126, 127) or re.search(SETUP_ERR, body) else ""
+    with Ev(d) as ev:
+        c = next((c for c in ev.s["cases"] if c["name"] == case), None)
+        steps = list((c or {}).get("pending", {}).get(phase, []))
+        if not step_only:
+            expects = expects or (c or {}).get("expect") or []
+            if not expects: sys.exit("say what the correct answer is: --expect \"json.path=value\", \"status=422\", \"some text\" or \"not:some text\" (or --step for a set-up call)")
+            other = (c or {}).get("after" if phase == "before" else "before") or {}
+            if other.get("got") and expects != c["expect"]: sys.exit(f"refused: the expected answer differs from the other phase ({' and '.join(c['expect'])}). One case has one correct answer; use a new --case")
+            if other.get("got") and re.sub(r"\d+", "N", other["req"]) != re.sub(r"\d+", "N", req): sys.exit(f"refused: the other phase sent `{other['req']}`. Before and after must be the same request; use a new --case")
+        good, got = judge(expects, status, body) if not step_only else (True, "")
+        shown_status = f"HTTP {status}" if command is None else "finished normally" if status == 0 else f"failed (code {status})"
+        verdict = f"BLOCKED ({blocked}); nothing is proved" if blocked else "STEP (sets up the case, not judged)" if step_only else phase_verdict(phase, good, p=(c or {}).get("before"))
+        lid = ev.log(f"{phase}: {case}", verdict, [("When", f"{iso(now())} · {role} · {s['sha']}, {'base code' if phase == 'before' else 'fix'} · call {s['calls'] + 1} since the fresh database"), ("Request", f"`{req}`"), ("Result", shown_status + (f", {redact(got)}" if got else "")), ("Expected", " and ".join(expects))],
+                     redact(body)[:1500], (f"{phase}-{case}", f"{full}\n\n--- {shown_status}, {s['sha']}, {phase} ---\n{redact(body)[:200000]}"))
+        if not blocked:
+            if not c: c = {"name": case, "expect": [], "kind": "command" if command else "api"}; ev.s["cases"].append(c)
+            if why: c["why"] = why
+            if no_api: ev.s["no_api"] = no_api
+            entry = {"log": lid, "req": req, "full": full, "status": shown_status, "write": command is None and method in ("POST", "PUT", "PATCH", "DELETE") and status < 400}
+            if step_only: c.setdefault("pending", {})[phase] = steps + [entry]
+            else:
+                c.setdefault("id", None); c["id"] = c["id"] or ev.new_id(); c["expect"] = expects; c.get("pending", {}).pop(phase, None)
+                c[phase] = dict(entry, steps=steps, got=redact(got), good=good, sha=s["sha"], code=s["code"], body=redact(body)[:3000])
+                verdict = f"{case_verdict(c)} [{c['id']}]"
+        ev.save()
+    with Registry() as reg: x = reg.get(r["initiative"]); x["served"]["calls"] += 1; x["updated"] = iso(now()); reg.save()
+    print(f"{lid} {phase} {req} -> {shown_status}\n{verdict}"); print(redact(body)[:1200])
+    if command is None and not step_only and method in ("POST", "PUT", "PATCH", "DELETE") and not blocked and status < 400: print("note: this only shows what the write returned. Send it with --step, then read the record back with a GET in the same --case.")
+    if blocked: sys.exit(2)
+def phase_verdict(phase, good, p=None):
+    if phase == "before": return "NOT REPRODUCED (already correct on the base code)" if good else "BUG REPRODUCED"
+    if not (p or {}).get("got"): return ("CORRECT" if good else "WRONG") + " on the fix, but there is no `before` to compare with"
+    return ("UNCHANGED (correct before and after)" if p["good"] else "FIXED") if good else ("REGRESSION" if p["good"] else "STILL BROKEN")
+def case_verdict(c): return phase_verdict("after", c["after"]["good"], c.get("before")) if (c.get("after") or {}).get("got") else phase_verdict("before", c["before"]["good"])
+def no_readback(c):
+    """A case whose last write was never read back with a GET."""
+    out = []
+    for ph in ("before", "after"):
+        p = c.get(ph) or {}; calls = p.get("steps", []) + ([p] if p.get("got") else []) + c.get("pending", {}).get(ph, [])
+        if calls and any(x["write"] for x in calls) and not calls[-1]["req"].startswith("GET "): out.append(ph)
+    return out
+
+# EVIDENCE.md
+def cell(t): return re.sub(r"\s+", " ", str(t)).replace("|", "\\|").strip()
+def code_span(t): t = cell(t); return f"`` {t} ``" if "`" in t else f"`{t}`"
+def links(logs): return ", ".join(f"[{x}]({LOGFILE})" for x in logs)
+def render(st):
+    done = [c for c in st["cases"] if c.get("id")]; by = lambda k: [f for f in st["findings"] if f["section"] == k]; out = {}; plain = lambda c: case_verdict(c).split(" (")[0]
+    if done:
+        c = done[0]; b, a = c.get("before") or {}, c.get("after") or {}; both = [x for x in done if (x.get("before") or {}).get("got") and (x.get("after") or {}).get("got")]; G = []
+        if b.get("got"): G.append(f"- **Is the bug real?** {'Yes. BUG REPRODUCED' if not b['good'] else 'NOT REPRODUCED'} on the base code (`{b['sha']}`): {c['name']} gives {b['status']}, {b['got']}; correct is {' and '.join(c['expect'])} ({c['id']}).")
+        else: G.append(f"- **Is the bug real?** Not shown yet: the reported case has no result on the old code ({c['id']}).")
+        G.append(f"- **Where:** {by('cause')[0]['text'].splitlines()[0]} ({by('cause')[0]['id']})." if by("cause") else "- **Where:** the cause is not recorded yet.")
+        bad = [x for x in both if not x["after"]["good"]]
+        if not a.get("got"): G.append("- **Fixed?** Not yet: no result on the fixed code.")
+        elif not b.get("got"): G.append("- **Fixed?** Cannot be said: there is no `before` result.")
+        elif bad: G.append(f"- **Fixed?** No: {len(bad)} of {len(both)} cases are wrong after the change ({', '.join(x['id'] + ' ' + plain(x) for x in bad)}).")
+        else: G.append(f"- **Fixed?** {'Yes: the reported case is now right' if not b['good'] else 'The reported case was already right'} (`{a['sha']}`), and all {len(both)} cases run before and after give the correct answer.")
+        G.append(f"- **Still open:** {len(by('open'))} item(s), listed at the end." if by("open") else "- **Still open:** not recorded yet; list what was not verified.")
+        out["glance"] = "\n".join(G)
+        one = lambda p: "\n".join(x["full"] for x in p.get("steps", []) + [p]) if p.get("got") else ""
+        B = [f"**{c['name']}** ({c['id']}): {'sent to the running server' if c['kind'] == 'api' else 'run through the real entry point. No API: ' + st.get('no_api', '')}.", "", "Request:", "```http" if c["kind"] == "api" else "```bash", one(b) or one(a), "```"]
+        for title, p in (("Answer before the fix", b), ("Answer after the fix", a)):
+            if p.get("got"): B += [f"{title} ({p['status']}, `{p['sha']}`, {links([p['log']])}):", "```json" if p["body"].lstrip()[:1] in ("{", "[") else "```", pretty(p["body"]), "```"]
+        B += [f"It should be: **{' and '.join(c['expect'])}**" + (f", because {c['why']}" if c.get("why") else f". {UNAVAILABLE.format(reason='why this is the right answer is not recorded', action='repeat the call with --why')}")]
+        out["bug"] = "\n".join(B)
+        R = (["No API: " + st["no_api"], ""] if st.get("no_api") else []) + ["| Case | Request or input | Before | After | Expected | Verdict | Evidence |", "|---|---|---|---|---|---|---|"]
+        for x in done:
+            b, a = x.get("before") or {}, x.get("after") or {}; f = lambda p: cell(f"{p['status']}, {p['got']}") if p.get("got") else "not run"; p = b if b.get("got") else a
+            rq = " then ".join(code_span(q["req"] + (" " + q["full"].split("\n\n", 1)[1][:160] if "\n\n" in q["full"] else "")) for q in p.get("steps", []) + [p])
+            R.append(f"| {cell(x['name'])} | {rq} | {f(b)} | {f(a)} | {cell(' and '.join(x['expect']))} | **{plain(x)}** | {x['id']} ({links([q['log'] for q in (b, a) if q.get('got')])}) |")
+        out["cases"] = "\n".join(R)
+    for k in ("cause", "regressions", "open"):
+        if by(k): out[k] = "\n\n".join(f"- **{f['id']}** {f['text']}" + (f" ({links(f['logs'])})" if f["logs"] else "") + (f"\n\n  `{f['code'][0]}`\n\n```{f['code'][2]}\n{f['code'][1]}\n```" if f.get("code") else "") for f in by(k))
+    return out
+def pretty(b, n=30):
+    try: b = json.dumps(json.loads(b), indent=2, ensure_ascii=False) if len(b) > 100 else b
+    except ValueError: pass
+    ls = b.strip().replace("```", "'''").splitlines(); return "\n".join(ls[:n] + (["… (full answer in the log)"] if len(ls) > n else []))
+
+def finding(key, section, text, logs, code, replace):
+    """Put a conclusion into EVIDENCE.md. Refuses noise and anything a blocked or set-up run would have to prove."""
+    d = task_dir(key); logs = words(logs or "")
+    if section not in ("cause", "regressions", "open"): sys.exit("section must be cause, regressions or open (the other parts are filled by wt.py api)")
+    m = NOISE.search(re.sub(r"`[^`]*`", "", text))
+    if m and section != "open": sys.exit(f"refused: \"{m.group(0)}\" belongs in {LOGFILE}, not in EVIDENCE.md. Say what you found out.")
+    if section != "open" and not logs: sys.exit("say what proves it: --log L3[,L4]")
+    block = None
+    if section == "cause":
+        cm = re.fullmatch(r"(.+?):(\d+)-(\d+)", code or "")
+        if not cm or not 1 <= int(cm.group(3)) - int(cm.group(2)) + 1 <= 12: sys.exit("show the wrong code: --code path:first-last (up to 12 lines, numbered as on the base branch)")
+        with Registry() as reg: r = reg.get(key)
+        path = r["path"] if r else MAIN; f, a, b = cm.group(1), int(cm.group(2)), int(cm.group(3))
+        g = sh(f"git show {merge_base(path)}:{shlex.quote(f)}", cwd=path, check=False)
+        if g.returncode or len(g.stdout.splitlines()) < b: sys.exit(f"{f}:{a}-{b} does not exist on the base commit")
+        block = [f"{f}:{a}-{b}", redact("\n".join(g.stdout.splitlines()[a - 1:b])), {"py": "python", "ts": "ts", "js": "js", "go": "go", "sql": "sql"}.get(f.rsplit(".", 1)[-1], "")]
+    with Ev(d) as ev:
+        for x in logs:
+            l = ev.s["logs"].get(x)
+            if not l: sys.exit(f"{x} is not in {LOGFILE}")
+            if l["verdict"].startswith("BLOCKED") or l["setup"]: sys.exit(f"refused: {x} is \"{l['verdict']}\", so it proves nothing")
+        new = {"id": replace or ev.new_id(), "section": section, "text": redact(text.strip()), "logs": logs, "code": block}; old = [i for i, f in enumerate(ev.s["findings"]) if f["id"] == replace]
+        if replace and not old: sys.exit(f"{replace} is not a finding written with wt.py finding")
+        if old: ev.s["findings"][old[0]] = new
+        else: ev.s["findings"].append(new)
+        ev.save()
+    touch(key); print(f"{new['id']} written to {os.path.join(d, 'EVIDENCE.md')}")
+
+def suite(key, cmd):
+    """Full suite on the branch; every failing test is then run on the base code, so `it failed before too` is proved."""
+    with Registry() as reg: r = reg.get(key)
+    if not r or r.get("base_of"): sys.exit(f"no active lease for {key}")
+    run = lambda row, c: subprocess.run(activate(row) + c, shell=True, cwd=row["path"], env=svc_env(row), text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    if "pytest" in cmd: cmd += " -v"   # undoes one -q, so the summary line is printed
+    x = run(r, cmd); out = redact(x.stdout + x.stderr); kind, why = classify(cmd, x.returncode, out); summary = next((l.strip("= ") for l in reversed(denoise(out).splitlines()) if re.search(r"\d+ (passed|failed|error)", l)), "")
+    failed = list(dict.fromkeys(re.findall(r"^(?:FAILED|ERROR) (\S+::.*?)(?= - |$)", re.sub(r"\x1b\[[0-9;]*m", "", out), re.M))); res = []
+    if not summary or (x.returncode and not failed): kind, why = "blocked", why or "no list of failing tests in the output; compare with the base branch by hand"
+    if failed and kind != "blocked" or failed and x.returncode == 1:
+        kind = "assert"; b = base_worktree(key)
+        for t in failed:
+            y = run(b, f"{cmd} {shlex.quote(t)}"); yo = redact(y.stdout + y.stderr)
+            res.append((t, {0: "REGRESSION: passes on the base branch", 1: "also fails on the base branch, so this change did not cause it"}.get(y.returncode, "new test: it does not exist or cannot run on the base branch"), relevant(yo, 6)))
+    summary = re.sub(r"(, \d+ warnings?)? in [\d.]+s.*$", "", summary)
+    with Registry() as reg:   # the tests may have used the same database, so it is no longer fresh
+        for x in (reg.get(r["initiative"]), reg.get(r["initiative"] + "-base")):
+            if x: x.pop("served", None)
+        reg.save()
+    with Ev(task_dir(key)) as ev:
+        bad = [t for t in res if not t[1].startswith("also")]
+        verdict = f"BLOCKED ({why}); nothing is proved" if kind == "blocked" else "REGRESSION" if any(t[1].startswith("REG") for t in res) else "NEW TEST FAILS" if bad else "UNCHANGED (nothing that worked is broken)"
+        text = "\n".join([f"{t}: {w}" for t, w, _ in res]); lid = ev.log("full suite, compared with the base branch", verdict, [("When", f"{iso(now())} · {head_of(r['path'])}"), ("Command", f"`{redact(cmd)}`")], relevant(out) + ("\n\nOn the base branch:\n" + text if res else ""), ("full-suite", out + "".join(f"\n\n# base branch: {t}\n{o}" for t, _, o in res)))
+        if kind != "blocked":
+            prev = next((f for f in ev.s["findings"] if f.get("auto") == "suite"), None); f = prev or {"id": ev.new_id(), "section": "regressions", "auto": "suite"}
+            f.update(text=f"Full suite with the fix (`{head_of(r['path'])}`): `{summary}`. " + ("No test fails." if not res else "Each failing test, run again on the base code:") + "".join(f"\n  - `{t}`: {w}." for t, w, _ in res), logs=[lid])
+            if not prev: ev.s["findings"].append(f)
+        ev.save()
+    touch(key); print(f"{lid} {verdict}\n{summary}\n{text}".strip())
+    if kind == "blocked" or bad: sys.exit(1)
+
+def evidence_problems(d, judged):
+    """What is wrong with this folder's two evidence files. judged = work is under review, so cases must be complete."""
+    p = os.path.join(d, "EVIDENCE.md"); t = open(p).read() if os.path.exists(p) else ""; sp = os.path.join(d, "evidence", "findings.json"); st = json.load(open(sp)) if os.path.exists(sp) else {"cases": [], "findings": []}
+    if V2 not in t: return ["EVIDENCE.md is in the old format: wt.py migrate"]
+    body = re.sub(r"```.*?```|<!--.*?-->|`[^`\n]*`", "", t, flags=re.S); out = []; opened = body.find("## " + SECT["open"]); body = body[:opened] if opened > 0 else body
+    m = NOISE.search(re.sub(r"(?m)^(?:For a person deciding|Evidence unavailable).*$", "", body))
+    if m: out.append(f"EVIDENCE.md contains log noise (\"{m.group(0)}\"): move it to {LOGFILE}")
+    full = [c for c in st["cases"] if (c.get("before") or {}).get("got") and (c.get("after") or {}).get("got")]
+    rb = [f"{c.get('id') or c['name']} ({', '.join(no_readback(c))})" for c in st["cases"] if no_readback(c)]
+    if rb: out.append(f"write not read back with a GET: {', '.join(rb)}")
+    if any(c["kind"] == "command" for c in st["cases"]) and not st.get("no_api"): out.append("a command was used instead of the API without --no-api \"<reason>\"")
+    if judged:
+        if len(full) < 4: out.append(f"{len(full)} case(s) run before and after on the real API; need the reported case and at least 3 variations")
+        for k in ("cause", "regressions", "open"):
+            if not any(f["section"] == k for f in st["findings"]): out.append(f"nothing under \"{SECT[k]}\"")
+    return out
 
 # ---- sessions, inbox, update ----
 def detect_session_id():
@@ -383,7 +772,8 @@ def up(issue, slug, owner, initiative, mode, server, only=None):
         if "database" in needs(names): prepare_db(initiative)
     if r.returncode: print("install failed:\n" + r.stderr[-2000:])
     else:
-        t = subprocess.run("[ -f .venv/bin/activate ] && . .venv/bin/activate; " + TEST_CMD, shell=True, cwd=path, text=True, capture_output=True, env=svc_env(row) if SERVICES else None)
+        if not SERVICES and (cfg("WT_MIGRATE_CMD", "") or cfg("WT_SEED_CMD", "")): prepare_db(initiative)
+        t = subprocess.run("[ -f .venv/bin/activate ] && . .venv/bin/activate; " + TEST_CMD, shell=True, cwd=path, text=True, capture_output=True, env=svc_env(row) if SERVICES or cfg("WT_ENV", "") else None)
         open(os.path.join(path, ".wt", "baseline.txt"), "w").write(t.stdout[-5000:] + t.stderr[-2000:])
         print("baseline: " + (t.stdout.strip().splitlines() or ["(no output)"])[-1])
     if server and SERVICES: start_services(initiative, names)
@@ -397,11 +787,11 @@ def start(key):
         path = r["path"]
         if r["status"] == "CONFLICTED": reg.save(); sys.exit(f"{key}: port conflict; resolve (wt.py update {key} status=leased) before starting")
         if listening(r["port"]): reg.save(); sys.exit(f"{key}: port {r['port']} is already in use by another process; not starting")
-        env = dict(os.environ, PORT=str(r["port"]), DATABASE_URL=DB_URL.format(db=r["db"], port=r["port"], path=path))
+        env = svc_env(r)
         log = open(os.path.join(path, ".wt", "server.log"), "a")
         p = subprocess.Popen("[ -f .venv/bin/activate ] && . .venv/bin/activate; exec " + RUN_CMD.format(port=r["port"], db=r["db"], path=path),
                              shell=True, cwd=path, env=env, stdout=log, stderr=log, start_new_session=True)
-        r.update(pid=p.pid, pstart=pstart(p.pid), status="running", updated=iso(now())); reg.save()
+        r.update(pid=p.pid, pstart=pstart(p.pid), status="running", updated=iso(now())); r.pop("served", None); reg.save()
     print(f"server for {key}: pid {p.pid}, http://127.0.0.1:{r['port']} (private; log {path}/.wt/server.log)")
 
 # ---- full-stack: database step, then each service health-checked before the next (shared/STACK.md) ----
@@ -426,7 +816,7 @@ def needs(names):
 def db_name(r): return re.sub(r"[^a-z0-9]+", "_", f"{DB_PREFIX}_{r['initiative']}".lower()).strip("_")[:60]
 def fill(t, r, own=None):
     v = {"path": r["path"], "db": r["db"], "dbname": db_name(r), "port": own or r["port"]}
-    v.update({f"{n}_port": x["port"] for n, x in r["services"].items() if x.get("port")})
+    v.update({f"{n}_port": x["port"] for n, x in r.get("services", {}).items() if x.get("port")})
     if "{dburl}" in t: t = t.replace("{dburl}", fill(DB_URL, r))
     def one(m):
         if m.group(1) in v: return str(v[m.group(1)])
@@ -503,7 +893,7 @@ def start_services(key, names):
             with open(log, "w") as f:
                 p = subprocess.Popen(activate(r) + "exec " + fill(svc(n, "CMD"), r, v.get("port")), shell=True, cwd=os.path.join(r["path"], svc(n, "DIR", ".")),
                                      env=svc_env(r, n), stdout=f, stderr=f, stdin=subprocess.DEVNULL, start_new_session=True)
-            v.update(pid=p.pid, pstart=pstart(p.pid), status="starting"); r.update(status="running", updated=iso(now())); reg.save()
+            v.update(pid=p.pid, pstart=pstart(p.pid), status="starting"); r.update(status="running", updated=iso(now())); r.pop("served", None); reg.save()
         t0, limit, ok, h = time.time(), float(svc(n, "TIMEOUT", "60")), False, None
         while p.poll() is None and time.time() - t0 < limit:
             h = healthy(r, n)
@@ -528,6 +918,13 @@ SECTIONS = {
 }
 MIN_CASES = 4; MIN_WORDS = {"body": 300, "guide": 250, "details": 250}
 EID = re.compile(r"\bE(?:-(\d+)|(\d{1,2}|0\d+))\b")   # E-022, E22, E022; not lint codes such as E501
+LID = re.compile(r"(?<![\w#/.-])L-?\d{1,4}\b|evidence_tracking_log")   # log ids are for us only
+METHOD_PATH = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/")
+NO_API = re.compile(r"^[-*\s]*\**No API:\**\s*(.+)$", re.M | re.I)
+SIZE = r"(?:XS|S|M|L|XL)"
+QUICK = re.compile(rf"\*\*Complexity:\*\* ({SIZE}) · \*\*Risk:\*\* ({SIZE}) · \*\*Value:\*\* ({SIZE}) · \*\*Reversible:\*\* (Yes|No|Partially(?: \([^()]*\w[^()]*\))?)")
+QUICK_HOW = "`**Complexity:** S · **Risk:** XS · **Value:** L · **Reversible:** Yes`"
+JUSTIFY = (("Complexity", "What changed"), ("Risk", "Impact and risk"), ("Value", "Why"), ("Reversible", "Rollback"))
 STUB = re.compile(r"(?i)\b(?:see|refer to|as (?:described|explained|noted|listed) in) (?:the |this |my )?(?:PR |pull request |engineering |reviewer |AI reviewer )?(?:comments?|body|description|guide|details)\b"
                   r"|posted (?:separately|with this exact heading)|\b(?:recorded|captured|logged|documented) in (?:local evidence )?E-?\d+|\bsee E-?\d+|\b(?:TBD|TODO)\b|\bto be (?:filled|added|completed)\b|\blorem ipsum\b")
 HTML = r"/?(?:details|summary|br|hr|img|a|p|b|i|em|strong|sub|sup|kbd|code|pre|table|thead|tbody|tr|td|th|ul|ol|li|div|span|picture|source)\b"
@@ -579,9 +976,21 @@ def lint(kind, text, issue=None, docs_only=False):
         body = sec(name)
         if body is None: bad.append(f"missing section: {name}")
         elif not re.search(r"\w", body): bad.append(f"empty section: {name}")
+    if kind == "body":
+        ls = [l.strip() for l in prose.splitlines() if l.strip()]; at = next((i for i, l in enumerate(ls) if re.match(r"\W*Complexity\W*:", l)), None)
+        if at is None: bad.append(f"missing quick-look block: put {QUICK_HOW} right after the issue link")
+        else:
+            q = QUICK.fullmatch(ls[at])
+            if not all(re.match(r"(?i)[-*\s]*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?) #\d+", l) for l in ls[:at]) or not at: bad.append("misplaced quick-look block: it goes right after the issue link, before `Human, read this`")
+            if not q: bad.append(f"quick-look block: use exactly {QUICK_HOW}, sizes XS, S, M, L or XL, Reversible Yes, No or `Partially (<why>)`, and nothing else on the line: \"{ls[at][:120]}\"")
+            elif q.group(4) == "Partially": bad.append("quick-look block: `Partially` needs a short reason, e.g. `Partially (emails already sent stay sent)`")
+            for (n, where), v in zip(JUSTIFY, q.groups() if q else ()):
+                v = v.split(" ")[0]
+                if not re.search(rf"\b{n}\W+{v}\b\W+\w+\W+\w+", sec(where) or ""): bad.append(f"{where}: justify the rating, starting with `**{n}{':' if n == 'Reversible' else ''} {v}**` and the reason")
     for m in STUB.finditer(prose): bad.append(f"stub phrase (say it here instead): \"{m.group(0)}\"")
     for m in list(PLACE.finditer(prose)) + list(PLACE_CODE.finditer(text)):
         if f"leftover placeholder: {m.group(0)}" not in bad: bad.append(f"leftover placeholder: {m.group(0)}")
+    for m in LID.finditer(prose): bad.append(f"log reference: {m.group(0)} (say what was found; quote EVIDENCE.md, never the log)")
     for m in LOCAL.finditer(text): bad.append(f"local path: {m.group(0)}")
     rows = table_rows(sec("Evidence summary") or ""); known = set()
     for r in rows:
@@ -590,14 +999,21 @@ def lint(kind, text, issue=None, docs_only=False):
         if len(r) != 4 or any(blank(c) for c in r): bad.append(f"Evidence summary row {label}: needs 4 filled cells (ID, what we ran or read, what it showed, what it means); escape a literal | as \\|")
         elif not re.search(r"[`\"“]", r[2]): warn.append(f"Evidence summary row {label}: quote the key output")
     if sec("Evidence summary") is not None and not rows: bad.append("Evidence summary has no table rows")
-    for n in sorted(eids(nofence) - known): bad.append(f"E-{n:03d} is used but not explained in the Evidence summary table")
+    for n in sorted(eids(nofence) - known): bad.append(f"E{n} is used but not explained in the Evidence summary table")
     for l in nofence.splitlines():
         if EID.search(l) and not re.search(r"[A-Za-z]{2,}", re.sub(r"(?i)local evidence|evidence|see|and", "", EID.sub("", l))): bad.append(f"line with only evidence IDs: {l.strip()[:60]}")
     if kind == "body" and docs_only:
         m = DOCS_ONLY.search(sec("How it was tested") or "")
         if not m or len(re.findall(r"\w+", m.group(1))) < 5: bad.append("docs-only: `How it was tested` needs one line `Docs only: ` + why no behaviour can change and what you checked")
     elif kind == "body":
-        cases = table_rows(sec("How it was tested") or ""); full = {tuple(x.lower() for x in r[:2]) for r in cases if len(r) >= 5 and not any(blank(c) for c in r[:5])}
+        tested = sec("How it was tested") or ""; live = next((v for k, v in secs.items() if k.startswith("real api")), None); none = NO_API.search(tested)
+        if live is None and not (none and len(re.findall(r"\w+", none.group(1))) >= 5): bad.append("How it was tested: missing `### Real API, before and after` (a table: case, request, before, after), or one line `No API: ` + why there is no endpoint and what real entry point was run instead")
+        if live is not None:
+            ok = {tuple(x.lower() for x in r[:2]) for r in table_rows(live) if len(r) >= 4 and not any(blank(c) for c in r[:4]) and METHOD_PATH.search(" ".join(r[:2]))}
+            if len(ok) < MIN_CASES: bad.append(f"Real API, before and after: {len(ok)} complete rows; need at least {MIN_CASES} (reported case + 3 variations) with case, request (`GET /path`), before, after")
+            if live in tested: tested = tested.replace(live, "")
+            elif "real api" not in tested.lower(): warn.append("put the real API table inside `How it was tested`")
+        cases = table_rows(tested); full = {tuple(x.lower() for x in r[:2]) for r in cases if len(r) >= 5 and not any(blank(c) for c in r[:5])}
         if len(full) < MIN_CASES: bad.append(f"How it was tested: {len(full)} complete, distinct test-case rows; need at least {MIN_CASES} (reproduction + 3 variations) with case, input, before, after, test name")
         for m in re.finditer(r"\b(?:D-\d+|R-\d+-\d+)\b", prose): warn.append(f"internal ID in the body: {m.group(0)} (say it in words)")
     words = len(re.findall(r"\w+", text))
@@ -686,16 +1102,18 @@ def stop_cmd(key, only):
 
 def down(key, force):
     with Registry() as reg:
-        for r in filter(None, reg.active() if key == "--all" else [reg.get(key)]):
+        rows = list(filter(None, reg.active() if key == "--all" else [reg.get(key)]))
+        for r in sorted(rows + [b for b in reg.active() if b not in rows and b.get("base_of") in [x["initiative"] for x in rows]], key=lambda x: not x.get("base_of")):
             stop(r)
             if os.path.isdir(r["path"]):
                 dirty = sh("git status --porcelain", cwd=r["path"], check=False).stdout.strip()
                 ahead = sh("git log --oneline @{u}..", cwd=r["path"], check=False)
-                if (dirty or ahead.returncode or ahead.stdout.strip()) and not force:
+                if (dirty or not r.get("base_of") and (ahead.returncode or ahead.stdout.strip())) and not force:
                     print(f"{r['initiative']}: server stopped; uncommitted/unpushed work, worktree kept (use --force)"); continue
                 sh(f'git worktree remove {"--force " if force else ""}"{r["path"]}"', cwd=MAIN, check=False)
                 if os.path.isdir(r["path"]): print(f"{r['initiative']}: git could not remove {r['path']}; lease kept"); continue
             drop_db(reg, r)
+            if r.get("base_of"): r["status"] = "released"; r["updated"] = iso(now()); print(f"{r['initiative']}: temporary base worktree removed"); continue
             link = os.path.join(PROJECTS_DIR, r["project"], "worktree")
             if os.path.islink(link) and not os.path.exists(link): os.remove(link)
             st = os.path.join(PROJECTS_DIR, r["project"], "TRACKER.md")
@@ -721,19 +1139,19 @@ def migrate(old):
     with Registry() as reg:
         if os.path.exists(os.path.join(old, "leases.json")):
             data = json.load(open(os.path.join(old, "leases.json"))); data = {"leases": data} if isinstance(data, list) else data
-            reg.master = reg.master or data.get("master", {}); short = lambda k: (lambda m: norm(m.group(0)) if m else k)(re.match(r"S\d+-issue-\d+", k))
+            reg.master = reg.master or data.get("master", {}); short = lambda k: (lambda m: norm(m.group(0)) if m else k)(re.match(r"S-?\d+-issue-\d+", k))
             reg.sessions.update({short(k): v for k, v in data.get("sessions", {}).items()})
             for r in data.get("leases", []):
                 if r.get("status") == "released" or reg.get(r["issue"]): continue
                 ini = ini_id(r["issue"]); base = os.path.basename(r["path"]); tail = re.sub(r"^\d+-", "", r["branch"].split("/")[-1])
                 r["issue"] = ini[6:].lstrip("0") or ini[6:]; slug = base if base.startswith("issue-") else f"{ini}-{tail}"
-                r.update(initiative=ini, wt_slug=slug, project=f"{ini}--{slug}", sid=norm(re.match(r"(?:S\d+-)?issue-\d+", r.get("sid") or "").group(0)) if re.match(r"(?:S\d+-)?issue-\d+", r.get("sid") or "") else f"S0-{ini}", next=r.get("next") or "re-check after migration")
+                r.update(initiative=ini, wt_slug=slug, project=f"{ini}--{slug}", sid=norm(re.match(r"(?:S-?\d+-)?issue-\d+", r.get("sid") or "").group(0)) if re.match(r"(?:S-?\d+-)?issue-\d+", r.get("sid") or "") else f"S0-{ini}", next=r.get("next") or "re-check after migration")
                 r.setdefault("mode", "small"); reg.rows.append(r)
                 moved.append(f"lease {ini}: worktree stays at {r['path']} (move it with `git worktree move` when idle)")
         reg.save()
     if os.path.isdir(os.path.join(old, "sessions")):
         for s in os.listdir(os.path.join(old, "sessions")):
-            m = re.match(r"S\d+-issue-\d+", s); dst = os.path.join(SESS, norm(m.group(0)) if m else s); os.makedirs(dst, exist_ok=True); sh(f'cp -Rn "{os.path.join(old, "sessions", s)}/." "{dst}/"', check=False); moved.append(f"sessions/{s}")
+            m = re.match(r"S-?\d+-issue-\d+", s); dst = os.path.join(SESS, norm(m.group(0)) if m else s); os.makedirs(dst, exist_ok=True); sh(f'cp -Rn "{os.path.join(old, "sessions", s)}/." "{dst}/"', check=False); moved.append(f"sessions/{s}")
     if os.path.exists(os.path.join(old, "BOARD.md")): sh(f'cp -n "{old}/BOARD.md" "{CONTROL_DIR}/BOARD.md"', check=False); moved.append("BOARD.md")
     for base in [os.path.join(old, "projects", k) for k in ("small", "full")] + [os.path.join(PROJECTS_DIR, k) for k in ("small", "full")]:
         if not os.path.isdir(base): continue
@@ -745,13 +1163,49 @@ def migrate(old):
             sh(f'cp -Rn "{os.path.join(base, name)}/." "{dst}/"', check=False); moved.append(f"{base}/{name} -> projects/{ini}--{slug}")
             make_project(ini, slug, "full" if base.endswith("full") else "small", r, reason="missing in the old layout (migrated)")
         if base.startswith(PROJECTS_DIR): sh(f'rm -r "{base}"', check=False)   # old small/ or full/ subfolder, now flattened
-    with Registry() as reg: rows = reg.active()
+    moved += rename_old_folders()
+    with Registry() as reg: rows = [r for r in reg.active() if not r.get("base_of")]
     for r in rows: make_project(r["initiative"], r["wt_slug"], r.get("mode", "small"), r, reason="missing in the old layout (migrated)")
+    for f in sorted(os.listdir(PROJECTS_DIR)):
+        if os.path.isdir(os.path.join(PROJECTS_DIR, f)) and "--" in f and f not in [r["project"] for r in rows]:
+            make_project(f.split("--")[0], f.split("--", 1)[1], "full" if os.path.exists(os.path.join(PROJECTS_DIR, f, "01_DISCOVERY.md")) else "small", None, reason="missing in the old layout (migrated)")
+        if os.path.isdir(os.path.join(PROJECTS_DIR, f)): moved += split_evidence(os.path.join(PROJECTS_DIR, f))
+    with Registry() as reg: reg.save()
     idx = os.path.join(PROJECTS_DIR, "INDEX.md")
     if os.path.exists(idx) and "| Kind |" in open(idx).read(): os.rename(idx, idx + ".old"); rebuild_index()
     print("migrated:\n  " + ("\n  ".join(moved) or f"nothing found at {old}"))
     print(f"old control dir left in place for review: {old} (remove it yourself once check passes)")
     return check()
+
+def rename_old_folders():
+    """projects/S-01-issue-01-some-title -> projects/issue-01--issue-01-some-title. Nothing is overwritten."""
+    out = []
+    for name in sorted(os.listdir(PROJECTS_DIR)):
+        src = os.path.join(PROJECTS_DIR, name); m = re.match(r"(?:S-?\d+-)?issue-(\d+)(.*)$", name)
+        if "--" in name or name in ("small", "full") or not m or not os.path.isdir(src): continue
+        ini = ini_id(m.group(1))
+        with Registry() as reg: r = reg.get(ini)
+        slug = r["wt_slug"] if r else re.sub(r"[^a-z0-9-]+", "-", (ini + m.group(2)).lower()).strip("-"); folder = f"{ini}--{slug}"; dst = os.path.join(PROJECTS_DIR, folder)
+        if os.path.exists(dst):   # both exist: keep the old folder whole inside the new one, and put its evidence in the log
+            keep = os.path.join(dst, "old-" + name); os.rename(src, keep); split_evidence(dst); split_evidence(keep, dst); out.append(f"projects/{name} -> projects/{folder}/old-{name}/ (both existed)")
+        else: os.rename(src, dst); out.append(f"projects/{name} -> projects/{folder}")
+        idx = os.path.join(PROJECTS_DIR, "INDEX.md")
+        if os.path.exists(idx): t = open(idx).read(); t = "".join(l for l in t.splitlines(True) if f"]({name}/" not in l); open(idx, "w").write(t)
+        make_project(ini, slug, "full" if os.path.exists(os.path.join(dst, "01_DISCOVERY.md")) else "small", r, reason="missing in the old layout (migrated)")
+    return out
+
+def split_evidence(d, into=None):
+    """Old one-file EVIDENCE.md -> its text, word for word, in the tracking log (ids marked `old E1`), and a new EVIDENCE.md that says what is missing."""
+    into = into or d; p = os.path.join(d, "EVIDENCE.md"); old = open(p).read() if os.path.exists(p) else ""; log = os.path.join(into, LOGFILE); ini = os.path.basename(into).split("--")[0]
+    if not old.strip() or V2 in old: return []
+    ids = OLD_ID.findall(old); nums = [int(re.sub(r"\D", "", i)) for _, i in ids]; seeded = not ids and "written by `wt.py evidence`" in old and len(old.strip().splitlines()) <= 3
+    if not seeded:
+        with open(log, "a") as f:
+            if not f.tell(): f.write(log_seed(ini))
+            f.write(f"# Moved from the old EVIDENCE.md on {iso(now())}\n\nWord for word; only the ids got the word `old`. An E-id in a file written before this date means the old one. `exit 1 (FAIL)` here is the raw result of a command, not a verdict on the bug.\n\n" + OLD_ID.sub(r"\1old \2", old).rstrip() + "\n\n# New entries\n\n")
+    if into == d: open(p, "w").write(evidence_seed(ini, "not recorded yet" if seeded else "only old log entries exist, judged by nobody"))
+    with Ev(into) as ev: ev.s["next"] = max([ev.s["next"], *[n + 1 for n in nums]]); ev.save()
+    return [f"{os.path.relpath(p, MAIN)}: " + ("new format" if seeded else f"{len(ids)} old entries moved to {LOGFILE}; the new EVIDENCE.md lists what is missing")]
 
 def rebuild_index():
     for name in sorted(os.listdir(PROJECTS_DIR)):
@@ -766,7 +1220,7 @@ def check():
         nonlocal ok; ok = ok and good; print(f"[{'PASS' if good else 'FAIL'}] {name}" + (f": {detail}" if detail and not good else ""))
     folders = sorted(x for x in os.listdir(PROJECTS_DIR) if os.path.isdir(os.path.join(PROJECTS_DIR, x))) if os.path.isdir(PROJECTS_DIR) else []
     ip = os.path.join(PROJECTS_DIR, "INDEX.md"); idx = open(ip).read() if os.path.exists(ip) else ""
-    with Registry() as reg: rows = reg.active()
+    with Registry() as reg: rows = [r for r in reg.active() if not r.get("base_of")]
     missing_idx = [f for f in folders if f"]({f}/README.md)" not in idx] + [r["project"] for r in rows if f"]({r['project']}/README.md)" not in idx]
     res("INDEX lists every initiative", not missing_idx, ", ".join(sorted(set(missing_idx))))
     res("flat layout (no small/ or full/)", not any(f in ("small", "full") for f in folders))
@@ -783,10 +1237,17 @@ def check():
         for x in REQUIRED:
             p = os.path.join(PROJECTS_DIR, f, x)
             if not os.path.exists(p): continue
-            body = re.sub(r"```.*?```", "", open(p).read(), flags=re.S)
+            body = re.sub(r"```.*?```|`[^`\n]*`", "", open(p).read(), flags=re.S)
             if "Pending registration" in body or PLACEHOLDER.search(body) or not [l for l in body.splitlines() if l.strip() and not l.startswith("#")]: bad.append(f"{f}/{x}")
     res("no placeholder-only files", not bad, ", ".join(bad[:8]))
-    art = [r["path"] for r in rows if any(os.path.exists(os.path.join(r["path"], x)) for x in ("projects", "agent-control", "EVIDENCE.md", "STATUS.md"))]
+    for f in folders:
+        row = next((r for r in rows if r["project"] == f), None); judged = bool(row and (row.get("pr") or row["status"] in ("in review", "merged"))); pr = evidence_problems(os.path.join(PROJECTS_DIR, f), judged)
+        if row and judged and os.path.isdir(row["path"]):
+            sp = os.path.join(PROJECTS_DIR, f, "evidence", "findings.json"); cs = json.load(open(sp))["cases"] if os.path.exists(sp) else []; fp = fingerprint(row["path"])
+            old = [c["id"] for c in cs if (c.get("after") or {}).get("got") and c["after"]["code"] != fp]
+            if old: pr.append(f"the code changed after the `after` result of {', '.join(old)}: run wt.py fresh + wt.py api --phase after again")
+        res(f"evidence {f.split('--')[0]}: findings only, real API cases before and after", not pr, "; ".join(pr))
+    art = [r["path"] for r in rows if any(os.path.exists(os.path.join(r["path"], x)) for x in ("projects", "agent-control", "EVIDENCE.md", "evidence_tracking_log.md", "STATUS.md"))]
     res("no artefacts inside worktrees", not art, ", ".join(art))
     led = open(LEDGER).read() if os.path.exists(LEDGER) else ""
     res("ledger has the required fields", all(x in led for x in LEDGER_FIELDS), ", ".join(x for x in LEDGER_FIELDS if x not in led))
@@ -817,14 +1278,41 @@ if __name__ == "__main__":
     def flag(name):
         if name in a: a.remove(name); return True
         return False
+    def many(name):
+        out = []
+        while name in a: out.append(opt(name))
+        return out
+    def joined(w): return w[0] if len(w) == 1 else shlex.join(w)   # keeps quoted words such as -k "a and b" together
     cmd = a.pop(0)
     if cmd == "evidence":
         command = None
-        if "--" in a: i = a.index("--"); command = " ".join(a[i + 1:]); del a[i:]
+        if "--" in a: i = a.index("--"); command = joined(a[i + 1:]); del a[i:]
         kw = dict(role=opt("--role", os.environ.get("WT_ROLE", "unknown")), note=opt("--note"), source=opt("--source"),
-                  observation=opt("--observation"), confidence=opt("--confidence"), implication=opt("--implication"))
+                  observation=opt("--observation"), confidence=opt("--confidence"), implication=opt("--implication"), expect=opt("--expect"))
+        if kw["expect"] not in (None, "fail", "pass"): sys.exit("--expect is fail (the test should show the bug) or pass")
         if len(a) < 2 or (command is None and kw["note"] is None): sys.exit(__doc__)
         evidence(a[0], " ".join(a[1:]), command, **kw)
+    elif cmd == "api":
+        command = None
+        if "--" in a: i = a.index("--"); command = joined(a[i + 1:]); del a[i:]
+        kw = dict(phase=opt("--phase"), case=opt("--case"), expects=many("--expect"), why=opt("--why"), step_only=flag("--step"), service=opt("--service"), role=opt("--role", os.environ.get("WT_ROLE", "Tester")), headers=many("-H"), data=opt("-d"), no_api=opt("--no-api"))
+        if kw["phase"] not in ("before", "after") or not kw["case"] or len(a) != (1 if command else 3): sys.exit(__doc__)
+        if command and not kw["no_api"]: sys.exit("a command instead of a request needs --no-api \"<why there is no endpoint for this>\"")
+        if not command and not (re.fullmatch(r"[A-Z]+", a[1]) and a[2].startswith("/")): sys.exit("give METHOD /path, e.g. GET /contacts/1")
+        api(a[0], method=None if command else a[1], path=None if command else a[2], command=command, **kw)
+    elif cmd == "fresh":
+        phase = opt("--phase")
+        if len(a) != 1 or phase not in ("before", "after"): sys.exit(__doc__)
+        fresh(a[0], phase)
+    elif cmd == "finding":
+        kw = dict(logs=opt("--log"), code=opt("--code"), replace=opt("--replace"))
+        if len(a) != 3: sys.exit(__doc__)
+        finding(a[0], a[1], a[2], **kw)
+    elif cmd == "suite":
+        command = TEST_CMD
+        if "--" in a: i = a.index("--"); command = joined(a[i + 1:]); del a[i:]
+        if len(a) != 1: sys.exit(__doc__)
+        suite(a[0], command)
     elif cmd == "up":
         owner = opt("--owner", "unassigned"); ini = opt("--initiative"); mode = opt("--mode", "small"); server = not flag("--no-server"); only = opt("--services")
         if len(a) < 2: sys.exit(__doc__)

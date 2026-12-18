@@ -20,6 +20,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/KICKOFF_PROMPT.md                   prompt to paste into the first (Master) session
   agents/PROJECT_SETUP.md                    ⚠️ the only project-specific file: build, run, API, tests, wt overrides
   agents/README.md                           this file: summary, tree, install, start
+  agents/INSTALL_PROMPT.md                   paste-in prompt: install or update the kit
   agents/full-project/DISCOVERY.md           discovery phase
   agents/full-project/FULL_PROJECT.md        initiative files, IDs, briefs, hand-over
   agents/full-project/PLAN_IMPLEMENT.md      plan, implement, test, close
@@ -33,7 +34,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/CHECKS_AND_TESTS.md          checks, commits, Python rules, testing with evidence
   agents/shared/CLAUDE_REVIEWER.md           Reviewer prompt: checklist, P1–P3, verdict
   agents/shared/DECISIONS.md                 5-part decisions, Pending on Doug
-  agents/shared/EVIDENCE.md                  evidence for every claim; E-ids; wt.py evidence
+  agents/shared/EVIDENCE.md                  findings vs tracking log; verdicts; real API before/after
   agents/shared/GITHUB_MARKERS.md            markers, priorities, role signatures
   agents/shared/INTERVIEW_FLOW.md            60–90 min run order + talking points
   agents/shared/MERGE_GATE.md                APPROVED + CI + Doug's ack → merge
@@ -51,7 +52,10 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/small-task/SMALL_TASK.md            the default mode: what's skipped, what never is
   agents/scripts/wt-project                  create/repair a project folder `<initiative>--<slug>` (wt-up does it)
   agents/templates/FULL_PROJECT_SKELETON.md  full-project folder skeleton
-  agents/templates/small-task/EVIDENCE.md    small-task: evidence log (append-only)
+  agents/templates/small-task/EVIDENCE.md    small-task: findings only
+  agents/templates/small-task/EVIDENCE_TRACKING_LOG.md   small-task: every run, append-only
+  agents/templates/examples/EVIDENCE_GOOD.md             worked example: findings
+  agents/templates/examples/EVIDENCE_LOG_EXAMPLE.md      worked example: part of the log
   agents/templates/small-task/FINDINGS.md    small-task: findings table
   agents/templates/small-task/REVIEW.md      small-task: review rounds
   agents/templates/small-task/SUMMARY.md     small-task: one-screen summary
@@ -78,8 +82,8 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 /workspaces/<repo>/   (main checkout = the opened folder; both folders below are git-excluded via .git/info/exclude)
   projects/INDEX.md                                    one row per initiative: folder link, mode, status
   projects/<initiative>--<worktree-slug>/              e.g. issue-03--issue-03-validation/ (flat; mode is in README.md)
-    README.md STATUS.md SUMMARY.md FINDINGS.md TEST_PLAN.md TRACKER.md EVIDENCE.md DECISIONS.md REVIEW.md
-    evidence/                                          raw outputs (E-<nnn>-<slug>.txt)
+    README.md STATUS.md SUMMARY.md FINDINGS.md TEST_PLAN.md TRACKER.md EVIDENCE.md evidence_tracking_log.md DECISIONS.md REVIEW.md
+    evidence/                                          raw outputs (E<n>-<slug>.txt)
     worktree -> /workspaces/<repo>.worktrees/<slug>    symlink, visibility only; artefacts never go in the worktree
   agent-control/ledger.md                              THE human source of truth: Master id, Main Session ids, subagents, issue, PR, worktree, port, status, E/D ids, next action
   agent-control/leases.json                            machine registry (only wt.py writes it)
@@ -105,6 +109,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/KICKOFF_PROMPT.md](../agents/KICKOFF_PROMPT.md) | prompt to paste into the first (Master) session |
 | [agents/PROJECT_SETUP.md](../agents/PROJECT_SETUP.md) | ⚠️ the only project-specific file: build, run, API, tests, wt overrides |
 | [agents/README.md](../agents/README.md) | this file: summary, tree, install, start |
+| [agents/INSTALL_PROMPT.md](../agents/INSTALL_PROMPT.md) | paste-in prompt: install or update the kit |
 | [agents/full-project/DISCOVERY.md](../agents/full-project/DISCOVERY.md) | discovery phase |
 | [agents/full-project/FULL_PROJECT.md](../agents/full-project/FULL_PROJECT.md) | initiative files, IDs, briefs, hand-over |
 | [agents/full-project/PLAN_IMPLEMENT.md](../agents/full-project/PLAN_IMPLEMENT.md) | plan, implement, test, close |
@@ -118,7 +123,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/CHECKS_AND_TESTS.md](../agents/shared/CHECKS_AND_TESTS.md) | checks, commits, Python rules, testing with evidence |
 | [agents/shared/CLAUDE_REVIEWER.md](../agents/shared/CLAUDE_REVIEWER.md) | Reviewer prompt: checklist, P1–P3, verdict |
 | [agents/shared/DECISIONS.md](../agents/shared/DECISIONS.md) | 5-part decisions, Pending on Doug |
-| [agents/shared/EVIDENCE.md](../agents/shared/EVIDENCE.md) | evidence for every claim; E-ids; wt.py evidence |
+| [agents/shared/EVIDENCE.md](../agents/shared/EVIDENCE.md) | findings vs tracking log; verdicts; real API before/after |
 | [agents/shared/GITHUB_MARKERS.md](../agents/shared/GITHUB_MARKERS.md) | markers, priorities, role signatures |
 | [agents/shared/INTERVIEW_FLOW.md](../agents/shared/INTERVIEW_FLOW.md) | 60–90 min run order + talking points |
 | [agents/shared/MERGE_GATE.md](../agents/shared/MERGE_GATE.md) | APPROVED + CI + Doug's ack → merge |
@@ -136,7 +141,10 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/small-task/SMALL_TASK.md](../agents/small-task/SMALL_TASK.md) | the default mode: what's skipped, what never is |
 | [agents/scripts/wt-project](../agents/scripts/wt-project) | create/repair a project folder `<initiative>--<slug>` (wt-up does it) |
 | [agents/templates/FULL_PROJECT_SKELETON.md](../agents/templates/FULL_PROJECT_SKELETON.md) | full-project folder skeleton |
-| [agents/templates/small-task/EVIDENCE.md](../agents/templates/small-task/EVIDENCE.md) | small-task: evidence log (append-only) |
+| [agents/templates/small-task/EVIDENCE.md](../agents/templates/small-task/EVIDENCE.md) | small-task: findings only |
+| [agents/templates/small-task/EVIDENCE_TRACKING_LOG.md](../agents/templates/small-task/EVIDENCE_TRACKING_LOG.md) | small-task: every run, append-only |
+| [agents/templates/examples/EVIDENCE_GOOD.md](../agents/templates/examples/EVIDENCE_GOOD.md) | worked example: findings |
+| [agents/templates/examples/EVIDENCE_LOG_EXAMPLE.md](../agents/templates/examples/EVIDENCE_LOG_EXAMPLE.md) | worked example: part of the log |
 | [agents/templates/small-task/FINDINGS.md](../agents/templates/small-task/FINDINGS.md) | small-task: findings table |
 | [agents/templates/small-task/REVIEW.md](../agents/templates/small-task/REVIEW.md) | small-task: review rounds |
 | [agents/templates/small-task/SUMMARY.md](../agents/templates/small-task/SUMMARY.md) | small-task: one-screen summary |
@@ -161,11 +169,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/templates/TRACKER.md](../agents/templates/TRACKER.md) | full project: full record |
 
 ## Install
-1. **Repo-level** (default): `agents/scripts/install-kit.sh /workspaces/<repo> --repo`. Copies `AGENTS.md`, `CLAUDE.md`, `agents/`, the Copilot files and (if absent) `.claude/settings.json` to the repo root; hides them via `.git/info/exclude`. Existing `CLAUDE.md` / `AGENTS.md` / `copilot-instructions.md` are never overwritten: a link line is appended (those stay visible to git; review them).
-   **Update an earlier install:** `git -C /workspaces/doug-clio-agents pull`, then `install-kit.sh /workspaces/<repo> --update`. It keeps your `agents/PROJECT_SETUP.md` (the new one lands beside it as `PROJECT_SETUP.new.md`) and puts replaced files in `.kit-backup/`. Then run `wt.py migrate`, `wt-sync-kit --all` and `wt.py check`.
-2. **User-level** (no repo footprint for Claude): `install-kit.sh /workspaces/<repo> --user` copies the kit to `~/doug-kit/` and adds `@~/doug-kit/AGENTS.md` to `~/.claude/CLAUDE.md`. Copilot still needs a repo-level `.github/copilot-instructions.md` (added and excluded); a VS Code user-level instructions setting may exist, but I'm not sure, so it isn't relied on.
-
-Why a sibling clone, root level and copies: see the [top-level README](../README.md).
+Paste [INSTALL_PROMPT](INSTALL_PROMPT.md) into Claude or Copilot (installs or updates). Manual commands, and why the kit sits beside the repo: [root README](../README.md). What each install mode touches: [scripts/README](scripts/README.md).
 
 ## Editor visibility (why this layout)
 A Codespace editor shows only the opened folder (the main repo), so everything agents produce lives **under the main repo**, git-excluded: `projects/` (one folder per initiative) and `agent-control/` (ledger, sessions). Each project folder has a `worktree` symlink to `/workspaces/<repo>.worktrees/<slug>`, so every worktree's code is browsable from its project folder in the same file tree, with **no multi-root workspace**. Optional: `code -a /workspaces/<repo>.worktrees/<slug>` adds a worktree to the window for its own Source Control view.

@@ -98,9 +98,14 @@ WT_INSTALL_CMD=python -m venv .venv && . .venv/bin/activate && (pip install -q -
 WT_RUN_CMD=uvicorn app.main:app --host 127.0.0.1 --port {port}
 WT_TEST_CMD=pytest -q
 WT_DATABASE_URL=sqlite:///{db}
+WT_MIGRATE_CMD=
+WT_SEED_CMD=
+WT_ENV=
 MAX_RUNNING=3
 LEASE_HOURS=4
 ```
+
+⚠️ **Set `WT_MIGRATE_CMD` and `WT_SEED_CMD`** (e.g. `alembic upgrade head`, `python -m app.seed`): `wt.py fresh` runs them, so before and after start from the same data. App reads another variable than `DATABASE_URL`? `WT_ENV=MYAPP_DATABASE_URL={dburl}`.
 
 **Full-stack repo (optional).** Fill §0 first, then add lines like these to the `env` block above (this example isn't read). Without `WT_SERVICES`, `wt.py` runs one server as before.
 ```text
@@ -139,4 +144,4 @@ SVC_FRONTEND_ENV=VITE_API_URL=http://127.0.0.1:{backend_port}
 - Codespace forwarded ports are **private**; keep them that way. Use `127.0.0.1:<port>` from the terminal.
 - The default branch may be `main` or `master`: an empty `WT_BASE_BRANCH` detects it, and `agents/scripts/wt.py base` prints it (e.g. `origin/master`). Set it only to build on another branch.
 - A new worktree lacks git-ignored files (`.env`, DB): `wt-up` copies `.env` and the kit; each worktree gets its own DB.
-- If the app ignores `DATABASE_URL`, find its settings variable and update §3 and §6.
+- If the app ignores `DATABASE_URL`, find its settings variable, update §3 and set `WT_ENV` in §6.

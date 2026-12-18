@@ -13,7 +13,11 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 | `wt-project <initiative> <slug> [--mode full]` | creates or repairs a project folder without a worktree | planning only | `projects/` |
 | `wt-sync-kit <key>` · `--all` | copies changed kit files into existing worktrees | after editing the kit | untracked kit files in the worktrees |
 | `wt.py register-session <S-id>\|--master [--id <id>]` · `inbox <S-id\|MASTER> "<msg>"` · `update <key> field=value` | session ids, messages, ledger fields (mode, pr, subagents, status, owner, next) | every stage | `agent-control/` |
-| `wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence C] [--implication T] -- <command>` · `--note "<ref>"` | runs and logs a check, secrets redacted, prints the ID | every finding | project folder: `EVIDENCE.md`, `evidence/` |
+| `wt.py fresh <key> --phase before\|after` | restarts on a new, migrated and seeded database: old code (in a temporary `<slug>-base` worktree if you already edited) or the fix | before `api` | `.wt/dev.db` or the worktree's own database is recreated; maybe a base worktree |
+| `wt.py api <key> --phase before\|after --case "…" --expect "…" [--why …] [--step] METHOD /path [-H …] [-d …]` | sends one real request, judges it, fills the before/after table. `--no-api "<reason>" -- <command>` for a job or CLI | reproduction, variations, after the fix | both evidence files, `evidence/` |
+| `wt.py evidence <key> "<claim>" [--expect fail\|pass] -- <command>` · `--note "<ref>"` | runs and logs a test or a note, verdict in words, secrets redacted | every other run | `evidence_tracking_log.md`, `evidence/` |
+| `wt.py finding <key> cause\|regressions\|open "…" [--log L3] [--code path:1-5] [--replace E5]` | writes a conclusion | when you know something | `EVIDENCE.md` |
+| `wt.py suite <key> [-- <command>]` | full suite, then each failing test again on the base code | after the fix | both evidence files |
 | `wt.py pr-lint <body\|guide\|details> <file> [--issue N] [--docs-only]` | PR text quality bar; exit 1 on a problem. `--docs-only`: a `Docs only: <reason>` line replaces the test rows | before posting | nothing |
 | `wt.py pr-check <key>` | the same lint on the live PR body and both comments; docs-only accepted only if no code file changed | before Ready for review | nothing |
 | `wt.py smoke <key> [service] [/path]` · `base` | calls the worktree's server, if its port is uniquely leased · prints the detected default branch | after start · any time | ledger · nothing |
@@ -27,7 +31,7 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 | `WT_ROOT` | `<repo>.worktrees` next to the repo | where worktrees go |
 | `WT_BASE_BRANCH` | empty = detect (`origin/HEAD`, `origin/main`, `origin/master`, current branch) | branch to start from |
 | `WT_BASE_PORT` | `8001` | first port to lease |
-| `WT_INSTALL_CMD` | venv + `pip install -e ".[dev]"` | runs once in the new worktree; add migrate and seed here with `&&` |
+| `WT_INSTALL_CMD` | venv + `pip install -e ".[dev]"` | runs once in the new worktree |
 | `WT_RUN_CMD` | `uvicorn app.main:app --host 127.0.0.1 --port {port}` | server; `{port}`, `{db}`, `{path}` are filled in; it also gets `PORT` and `DATABASE_URL` |
 | `WT_TEST_CMD` | `pytest -q` | baseline, saved in `.wt/baseline.txt` |
 | `WT_DATABASE_URL` | `sqlite:///{db}` | `{db}` = `<worktree>/.wt/dev.db` |
@@ -35,9 +39,9 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 
 **Database, backend and frontend separately:** set `WT_SERVICES` and the `SVC_*` / `WT_DB_*` lines, listed with an example in [PROJECT_SETUP §6](../PROJECT_SETUP.md). Without `WT_SERVICES` nothing changes.
 
-In the single-server setup the install command doesn't get `DATABASE_URL`, so a seed step names it: `… && DATABASE_URL=sqlite:///.wt/dev.db python -m app.seed`.
+`WT_MIGRATE_CMD` and `WT_SEED_CMD` run in `wt-up` and on every `wt.py fresh`, with `DATABASE_URL` set. If the app reads another variable, set `WT_ENV=MYAPP_DATABASE_URL={dburl}`.
 
-**Edit `wt.py` only if the config can't express it.** Who owns what: worktree creation `up()`, `base_ref()`, removal `down()` · ports `next_port()`, `reconcile_ports()` · single server `start()`, `stop()` · services `start_services()`, `needs()`, `healthy()`, `stop_one()` · database path `up()`, URL `DB_URL`, create/migrate/seed `prepare_db()`, drop `drop_db()` · kit copy `copy_kit()` · ledger `write_ledger()` · project files `project_files()` · evidence `evidence()`, `redact()` · PR text `lint()`, `SECTIONS`, `pr_problems()` · acceptance `check()`.
+**Edit `wt.py` only if the config can't express it.** Who owns what: worktree creation `up()`, `base_ref()`, removal `down()` · ports `next_port()`, `reconcile_ports()` · single server `start()`, `stop()` · services `start_services()`, `needs()`, `healthy()`, `stop_one()` · database path `up()`, URL `DB_URL`, create/migrate/seed `prepare_db()`, drop `drop_db()` · kit copy `copy_kit()` · ledger `write_ledger()` · project files `project_files()` · evidence files `Ev`, `render()`, log runs `evidence()`, result → verdict `classify()`, `judge()`, requests `api()`, fresh database and base worktree `fresh()`, `base_worktree()`, secrets `redact()` · PR text `lint()`, `SECTIONS`, `pr_problems()` · acceptance `check()`.
 
 ## After any edit
 1. `python3 agents/scripts/wt.py` prints the usage (so the file still loads).
@@ -55,4 +59,4 @@ cp -R AGENTS.md CLAUDE.md agents .github ../<repo>.worktrees/<slug>/        # on
 python3 -c "import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1])"   # a free port
 cd ../<repo>.worktrees/<slug> && mkdir -p .wt && DATABASE_URL=sqlite:///.wt/dev.db PORT=<port> <start command>
 ```
-Keep `.wt/`, `projects/` and `agent-control/` in `.git/info/exclude`. Write port, PID and branch in `agent-control/ledger.md` by hand. Log evidence by hand in the project folder's `EVIDENCE.md`: ID, time, commit, command, exit code, key output, what it means; no secrets. When done: stop your own PID, then `git worktree remove`.
+Keep `.wt/`, `projects/` and `agent-control/` in `.git/info/exclude`. Write port, PID and branch in `agent-control/ledger.md` by hand. Log every run by hand in `evidence_tracking_log.md` (L-id, time, commit, command, verdict, key output; no secrets) and the findings in `EVIDENCE.md` ([example](../templates/examples/EVIDENCE_GOOD.md)). When done: stop your own PID, then `git worktree remove`.

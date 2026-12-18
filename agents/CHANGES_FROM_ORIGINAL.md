@@ -103,12 +103,13 @@ Back to [AGENTS.md](../AGENTS.md).
 - Conflict check → explicit on every PR and after every merge
 - Repo-specific start/run/test commands spread across rules → one PROJECT_SETUP.md to adjust per repo
 - Trackers → one short table per task (full tracker only for full projects)
-- Initiative folder for every project → 9 required short files + evidence/ in every folder; full-project extras kept but unused today
+- Initiative folder for every project → 10 required short files + evidence/ in every folder; full-project extras kept but unused today
 - Long write-ups → 2-minute files, written as you go
 - Test plan file with many T-ids → short table of cases + results
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
-- Evidence per test → evidence log for every claim (E-ids, wt.py evidence), cited in every decision and PR
+- Evidence per test → EVIDENCE.md with findings only (verdicts in words, real API before and after) + evidence_tracking_log.md with every run (wt.py)
+- New: quick-look block on every PR (Complexity, Risk, Value, Reversible)
 - Cross-session messaging → agent-control/ledger.md (Master id for routing, Main Session ids) + INBOX files
 - PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check
 - PR quality by convention → enforced: wt.py pr-lint before posting, pr-check before review, P2 for thin text

@@ -33,7 +33,7 @@ Lost? Reread this file, then [agents/README.md](agents/README.md) and [INTERVIEW
 1. **Claude Master Orchestrator**: the first session, in the main checkout. Triages issues, keeps the board and the Pending-on-Doug list across sessions, starts one Main Session per topic. Never does task work.
 2. **Claude Main Session**: one per issue, in its own worktree, port and DB. Owns the issue end to end, runs its own subagents, reports via STATUS.md. Never starts other sessions.
 3. **Subagents**: Claude Researcher, Tester, Developer, Reviewer (fresh context), Merge helper ([ROLES](agents/shared/ROLES.md)).
-Everything lives **under the main checkout**, git-excluded, so the opened folder shows it all ([Editor visibility](agents/README.md#editor-visibility-why-this-layout)): `agent-control/ledger.md` (human source of truth: Master and Main Session ids, subagents, issue, PR, worktree, port, status, evidence/decision ids, next action), `agent-control/sessions/` (INDEX, per-session BRIEF/STATUS/INBOX), and `projects/<initiative>--<worktree-slug>/` (README, STATUS, SUMMARY, FINDINGS, TEST_PLAN, TRACKER, EVIDENCE, DECISIONS, REVIEW, `evidence/`, `worktree` symlink). Worktrees: `/workspaces/<repo>.worktrees/<slug>`. Main Sessions update STATUS, TRACKER, EVIDENCE and DECISIONS after every meaningful step; subagents write findings to the project folder before returning.
+Everything lives **under the main checkout**, git-excluded, so the opened folder shows it all ([Editor visibility](agents/README.md#editor-visibility-why-this-layout)): `agent-control/ledger.md` (human source of truth: Master and Main Session ids, subagents, issue, PR, worktree, port, status, evidence/decision ids, next action), `agent-control/sessions/` (INDEX, per-session BRIEF/STATUS/INBOX), and `projects/<initiative>--<worktree-slug>/` (README, STATUS, SUMMARY, FINDINGS, TEST_PLAN, TRACKER, EVIDENCE, evidence_tracking_log, DECISIONS, REVIEW, `evidence/`, `worktree` symlink). Worktrees: `/workspaces/<repo>.worktrees/<slug>`. Main Sessions update STATUS, TRACKER, EVIDENCE and DECISIONS after every meaningful step; subagents write findings to the project folder before returning.
 
 ## The rules that matter most
 1. **Mode gate first.** "Small task or full project?" plus a one-line trade-off. **Recommend small task** (the default). → [SMALL_TASK](agents/small-task/SMALL_TASK.md) · [QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) · [FULL_PROJECT](agents/full-project/FULL_PROJECT.md)
@@ -42,13 +42,15 @@ Everything lives **under the main checkout**, git-excluded, so the opened folder
 4. **Validate before fixing.** Reproduce, confirm it's real, size the impact, then ask for an ack (on the Pending list). → [VALIDATE_FIRST](agents/shared/VALIDATE_FIRST.md)
 5. **One worktree per issue, its own port and DB, leased in one registry.** Never work on `main`. → [WORKTREES](agents/shared/WORKTREES.md) · [scripts](agents/scripts/README.md)
 6. **Every PR gets the full cycle, small tasks too:** failing test → fix → checks → PR body + `## AI reviewer guide` + `## Engineering details` → fresh **Claude Reviewer** until APPROVED → Doug's ack → merge. Every post signed `— Claude <Role> (AI)`. **Every PR links its issue:** `Closes #N` (or `Refs #N` for partial work) near the top of the body, one line per issue; `wt.py pr-check` PASS before asking for review. → [PR_PROCESS](agents/shared/PR_PROCESS.md) · [REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [MERGE_GATE](agents/shared/MERGE_GATE.md) · [GITHUB_MARKERS](agents/shared/GITHUB_MARKERS.md)
-7. **Evidence for everything.** Every claim, suggestion, decision, Pending item, status line, PR claim and finding cites E-ids from the project folder's `EVIDENCE.md` (`wt.py evidence`, fields: ID, timestamp, source path:line, command/test, output excerpt, observation, confidence, implication); unsupported claims are prohibited; no evidence = UNVERIFIED, never the basis of a recommendation. → [EVIDENCE](agents/shared/EVIDENCE.md)
+7. **Evidence for everything.** Every claim, suggestion, decision, Pending item, status line, PR claim and finding cites E-ids from the project folder's `EVIDENCE.md` (findings only; every run is logged in `evidence_tracking_log.md`); unsupported claims are prohibited; no evidence = UNVERIFIED, never the basis of a recommendation. → [EVIDENCE](agents/shared/EVIDENCE.md)
 8. **Safe by default:** no force push, no secrets in output, ports private, caps on servers and subagents, honest reporting. → [SAFETY](agents/shared/SAFETY.md)
 
 **PR text and tests, in short (rules: [PR_PROCESS](agents/shared/PR_PROCESS.md); example: [PR_BODY_GOOD](agents/templates/examples/PR_BODY_GOOD.md)):**
-- The body starts with `Closes #N`, then: Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback. Body and both comments each make sense to someone who can't open our files; never "see the PR comment".
-- Evidence IDs are never alone: say what was found, then `(local evidence E-021)`, and end with a table: ID | What we ran or read | What it showed | What it means.
-- Test the reported bug plus 3–5 different variations, before and after the fix, and show them in a table. Another bug found = a separate issue.
+- Right after `Closes #N`: `**Complexity:** S · **Risk:** XS · **Value:** L · **Reversible:** Yes` (XS–XL; Yes/No/Partially (why)). Values only; justify each one in its own section.
+- The body starts with `Closes #N`, then that line, then: Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback. Body and both comments each make sense to someone who can't open our files; never "see the PR comment".
+- Evidence IDs are never alone: say what was found, then `(local evidence E21)`, and end with a table: ID | What we ran or read | What it showed | What it means.
+- Test the reported bug plus 3–5 different variations, before and after the fix, **on the real API** (`wt.py fresh` + `wt.py api`) and as tests, and show both tables. Tests alone are not enough. Another bug found = a separate issue.
+- `EVIDENCE.md` = findings only, verdicts in words (BUG REPRODUCED, FIXED, UNCHANGED …). Attempts, setup, lint and git go to `evidence_tracking_log.md`; never cite its L-ids in a PR.
 - Run `agents/scripts/wt.py pr-lint <body|guide|details> <file> --issue N` before posting, and `wt.py pr-check <key>` before `## Ready for review`. Both must PASS.
 
 **Status replies are short:** Done / In progress / Pending on Doug (with recommendations). → [STATUS_AND_PENDING](agents/templates/STATUS_AND_PENDING.md)
@@ -72,7 +74,7 @@ Everything lives **under the main checkout**, git-excluded, so the opened folder
 | Review loop and the Reviewer prompt | [shared/REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [shared/CLAUDE_REVIEWER](agents/shared/CLAUDE_REVIEWER.md) |
 | GitHub markers and signatures | [shared/GITHUB_MARKERS](agents/shared/GITHUB_MARKERS.md) |
 | Merge gate | [shared/MERGE_GATE](agents/shared/MERGE_GATE.md) |
-| Evidence log and E-ids | [shared/EVIDENCE](agents/shared/EVIDENCE.md) |
+| Evidence: findings, the tracking log, real API before/after | [shared/EVIDENCE](agents/shared/EVIDENCE.md) |
 | Safety, pre-flight, caps | [shared/SAFETY](agents/shared/SAFETY.md) |
 | Claude CLI vs Copilot | [shared/TOOL_MODES](agents/shared/TOOL_MODES.md) |
 | Small task (default) | [small-task/SMALL_TASK](agents/small-task/SMALL_TASK.md) · [small-task/QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) |

@@ -36,7 +36,7 @@ Issue: #<issue>.
 
 | ID | What we ran or read | What it showed | What it means |
 |---|---|---|---|
-| E-<nnn> | <in words> | `<key output, quoted>` | <so what> |
+| E<n> | <in words> | `<key output, quoted>` | <so what> |
 
 — Claude Developer (AI)
 ```

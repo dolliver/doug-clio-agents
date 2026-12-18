@@ -14,7 +14,9 @@ If links aren't followed, these five rules still apply:
 5. Safety: no force push, never print secrets, ports private, report failures plainly.
 
 **PR text and tests, in short (rules: [PR_PROCESS](../agents/shared/PR_PROCESS.md); example: [PR_BODY_GOOD](../agents/templates/examples/PR_BODY_GOOD.md)):**
-- The body starts with `Closes #N`, then: Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback. Body and both comments each make sense to someone who can't open our files; never "see the PR comment".
-- Evidence IDs are never alone: say what was found, then `(local evidence E-021)`, and end with a table: ID | What we ran or read | What it showed | What it means.
-- Test the reported bug plus 3–5 different variations, before and after the fix, and show them in a table. Another bug found = a separate issue.
+- Right after `Closes #N`: `**Complexity:** S · **Risk:** XS · **Value:** L · **Reversible:** Yes` (XS–XL; Yes/No/Partially (why)). Values only; justify each one in its own section.
+- The body starts with `Closes #N`, then that line, then: Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback. Body and both comments each make sense to someone who can't open our files; never "see the PR comment".
+- Evidence IDs are never alone: say what was found, then `(local evidence E21)`, and end with a table: ID | What we ran or read | What it showed | What it means.
+- Test the reported bug plus 3–5 different variations, before and after the fix, **on the real API** (`wt.py fresh` + `wt.py api`) and as tests, and show both tables. Tests alone are not enough. Another bug found = a separate issue.
+- `EVIDENCE.md` = findings only, verdicts in words (BUG REPRODUCED, FIXED, UNCHANGED …). Attempts, setup, lint and git go to `evidence_tracking_log.md`; never cite its L-ids in a PR.
 - Run `agents/scripts/wt.py pr-lint <body|guide|details> <file> --issue N` before posting, and `wt.py pr-check <key>` before `## Ready for review`. Both must PASS.

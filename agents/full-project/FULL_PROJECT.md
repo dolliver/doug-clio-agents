@@ -19,7 +19,7 @@ Back to [AGENTS.md](../../AGENTS.md). Documented so the pipeline exists; **not t
   TEST_PLAN.md            T-001…
   TRACKER.md              THE TRACKER (template: templates/TRACKER.md)
   REVIEW.md               review rounds (+ review/<pr#>.md)
-  STATUS.md SUMMARY.md FINDINGS.md EVIDENCE.md   required in every project folder; evidence/ + worktree symlink
+  STATUS.md SUMMARY.md FINDINGS.md EVIDENCE.md evidence_tracking_log.md   required in every project folder; evidence/ + worktree symlink
   specs/<phase>_<area>.md step-by-step spec per PR
   research/<topic>.md     code traces, data findings, vendor and competitor notes
   tests/runs/<date>-<batch>.md   test sessions: T-ids, results, evidence

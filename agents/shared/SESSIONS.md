@@ -20,7 +20,7 @@ All coordination and artefacts live **under the main checkout**, git-excluded vi
   sessions/MASTER/INBOX.md messages to the Master
 /workspaces/<repo>/projects/
   INDEX.md                 one row per initiative
-  <initiative>--<worktree-slug>/   README STATUS SUMMARY FINDINGS TEST_PLAN TRACKER EVIDENCE DECISIONS REVIEW, evidence/, worktree -> symlink
+  <initiative>--<worktree-slug>/   README STATUS SUMMARY FINDINGS TEST_PLAN TRACKER EVIDENCE evidence_tracking_log DECISIONS REVIEW, evidence/, worktree -> symlink
 /workspaces/<repo>.worktrees/<slug>/   the worktrees (own branch, port, DB, venv); never hold artefacts
 ```
 - **Session label:** `S<n>-issue-<nn>` (e.g. `S1-issue-03`); initiative `issue-<nn>`; worktree slug `issue-<nn>-<slug>`. On the brief's first line, the tab name and every STATUS.md.

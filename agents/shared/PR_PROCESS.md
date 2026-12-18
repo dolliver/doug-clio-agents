@@ -10,17 +10,37 @@ Every reader is on GitHub and **can't open our project folder, evidence log or c
 
 **Read the worked example before writing.** It is the expected level for a *small* fix.
 
+## Quick-look block
+Every PR body has this line right after `Closes #N` and before "Human, read this":
+
+`**Complexity:** S · **Risk:** XS · **Value:** L · **Reversible:** Yes`
+
+- Complexity, Risk, Value: one of XS, S, M, L, XL. Reversible: Yes, No, or `Partially (<short why>)`.
+- **Only the four values here.** Each reason goes in its section, starting with the same rating: `**Complexity S:** …` in What changed, `**Value L:** …` in Why, `**Risk XS:** …` in Impact and risk, `**Reversible: Yes.** …` in Rollback.
+
+| | Complexity (to understand and review) | Risk (if it's wrong) | Value (who benefits, how badly they were hit) |
+|---|---|---|---|
+| XS | a line or two, one place | read-only or text, one caller | cosmetic, rarely seen |
+| S | one function or file | one endpoint, easy to notice | a nuisance with a workaround |
+| M | several files, one module | shared helper, money or dates | common task gives a wrong result for some users |
+| L | several modules, or a migration | data migration, tenant isolation, auth | many users blocked, wrong money, a missed deadline |
+| XL | new design or cross-service | irreversible data change, all tenants | data leak, data loss, everyone down |
+
+**Rate honestly.** If two sizes fit, take the higher Risk. Ratings are independent: a one-line change to a shared helper can be Complexity XS, Risk M. Reversible = reverting the commit undoes everything; data already written or sent means Partially or No.
+
 ## Quality bar (checked by `wt.py pr-lint`; don't skip it)
-1. **All sections, in this order:** `Closes #N` · Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback.
-2. **Start with the user.** What they saw, with one real example and numbers, before any file name.
-3. **Explain, then cite.** An evidence ID never stands alone: "Page 1 skipped the first 25 matters; the test got `m8` instead of `m1` (local evidence E-021)". Not "pagination corrected (E-021)".
-4. **End with the Evidence summary table** in the body, and in every comment that uses IDs: ID | What we ran or read | What it showed (key output quoted) | What it means. Every ID used above is in it.
-5. **Show before and after.** At least four test rows: the reported bug plus three variations (aim for 3–5, [picker list](CHECKS_AND_TESTS.md#edge-cases-pick-3-5-variations)), each with input, old result, new result and test name.
-6. **Be honest about gaps.** Name every failing test and show it fails on `main` too, or don't call it unrelated. Say what wasn't tested and which obvious variation was skipped, and why.
-7. **No stubs.** Never "See the PR comment", "See the body" or "recorded in E-024". Say it where you are.
-8. **Infrastructure changes** also state the resources affected, rollout order, data-loss risk and rollback ([STACK §4](STACK.md#4-infrastructure)).
-9. **Docs-only PRs** (no code, config or dependency file): instead of test rows, write one line in "How it was tested": `Docs only: <why no behaviour can change, and what you checked>`, and lint with `--docs-only`. `pr-check` accepts it only if every changed file is documentation.
-10. **Scale with the change; no padding.** Every line adds a fact. The linter only warns about length; never add words to silence it.
+1. **All sections, in this order:** `Closes #N` · quick-look block · Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback.
+2. **Ratings first, reasons later:** the [quick-look block](#quick-look-block), each rating justified in its own section.
+3. **Start with the user.** What they saw, with one real example and numbers, before any file name.
+4. **Explain, then cite.** An evidence ID never stands alone: "Page 1 skipped the first 25 matters; the test got `m8` instead of `m1` (local evidence E21)". Not "pagination corrected (E21)".
+5. **End with the Evidence summary table** in the body, and in every comment that uses IDs: ID | What we ran or read | What it showed (key output quoted) | What it means. Every ID used above is in it.
+6. **Show before and after, on the real API first.** "How it was tested" starts with `### Real API, before and after`: request, answer before, answer after, for the reported case and at least three variations. No endpoint for this bug: one line `No API: <why, and what was run instead>`. Then at least four test rows: the reported bug plus three variations (aim for 3–5, [picker list](CHECKS_AND_TESTS.md#edge-cases-pick-3-5-variations)), each with input, old result, new result and test name.
+7. **Be honest about gaps.** Name every failing test and show it fails on `main` too, or don't call it unrelated. Say what wasn't tested and which obvious variation was skipped, and why.
+8. **Quote EVIDENCE.md only.** Never cite an L-id or the tracking log.
+9. **No stubs.** Never "See the PR comment", "See the body" or "recorded in E24". Say it where you are.
+10. **Infrastructure changes** also state the resources affected, rollout order, data-loss risk and rollback ([STACK §4](STACK.md#4-infrastructure)).
+11. **Docs-only PRs** (no code, config or dependency file): instead of test rows, write one line in "How it was tested": `Docs only: <why no behaviour can change, and what you checked>`, and lint with `--docs-only`. `pr-check` accepts it only if every changed file is documentation.
+12. **Scale with the change; no padding.** Every line adds a fact. The linter only warns about length; never add words to silence it.
 
 ## Link the original issue (every PR)
 - The PR body has `Closes #N` (GitHub's closing keyword: merging closes the issue) or `Refs #N` for partial work, **near the top**, one line per issue. The title may end with `(#N)`.

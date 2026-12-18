@@ -1,24 +1,46 @@
-# doug-clio-agents
+# Install or update in a Codespace: paste this into Claude or Copilot
 
+```text
+Install or update the agent instructions (the "kit") in this Codespace.
+
+Rules: change no application code. No commit, push, PR or issue edit. Never print secrets or env values. Never delete projects/, agent-control/ or worktrees. If a step fails, stop and show me the exact error.
+
+<repo> below is the project's folder: the git repo under /workspaces that isn't doug-clio-agents and isn't a worktree. If there are several, ask me which one.
+
+1. Get the kit, beside the repo and never inside it. If /workspaces/doug-clio-agents exists: git -C /workspaces/doug-clio-agents pull --ff-only. Otherwise: git clone https://github.com/dolliver/doug-clio-agents /workspaces/doug-clio-agents
+2. In <repo>, record the output of git status --short and git worktree list.
+3. If <repo>/agents does not exist: /workspaces/doug-clio-agents/agents/scripts/install-kit.sh <repo> --repo. If it exists: the same script with --update. Then, in <repo>: agents/scripts/wt.py migrate, then agents/scripts/wt-sync-kit --all. migrate ends with the acceptance check; a FAIL there is a finding for step 4, not a reason to stop.
+4. Run agents/scripts/wt.py check. Compare git status --short and git worktree list with step 2: nothing new may show up. Explain every FAIL in plain words.
+5. If <repo>/agents/PROJECT_SETUP.new.md exists, add the sections and settings that are new in it to agents/PROJECT_SETUP.md. Keep every value already filled in there. Then delete PROJECT_SETUP.new.md.
+6. Read AGENTS.md, follow its "Session start", and list the exact paths you loaded.
+7. Work out how this repo runs, as AGENTS.md describes, and show me the table per service. Start nothing yet.
+8. Report briefly: installed or updated, the kit commit, the check result, the files loaded, and the decisions you need from me. Then wait.
+```
+
+Same text as a file: [agents/INSTALL_PROMPT.md](agents/INSTALL_PROMPT.md).
+
+### By hand instead
+Fresh install:
+```bash
+cd /workspaces && git clone https://github.com/dolliver/doug-clio-agents
+./doug-clio-agents/agents/scripts/install-kit.sh /workspaces/<repo> --repo   # or --user (Claude only, no repo footprint)
+```
+Update:
+```bash
+git -C /workspaces/doug-clio-agents pull --ff-only
+/workspaces/doug-clio-agents/agents/scripts/install-kit.sh /workspaces/<repo> --update   # keeps your agents/PROJECT_SETUP.md
+cd /workspaces/<repo> && agents/scripts/wt.py migrate; agents/scripts/wt-sync-kit --all && agents/scripts/wt.py check
+```
+
+## What this is
 A portable agent-instructions kit: how I work with coding agents (Claude Code CLI or GitHub Copilot) on a Python repo in a GitHub Codespace. A Master session triages issues and starts one Main Session per issue; subagents (Researcher, Tester, Developer, fresh-context Reviewer) do the work in parallel worktrees, each with its own port and DB. Every fix is validated first, reviewed by a fresh Reviewer and merged only after my ack. Full summary: [agents/README.md](agents/README.md). Root rules: [AGENTS.md](AGENTS.md).
 
-## Install: clone next to the target repo, never inside it
+## Where things go
 ```
 /workspaces/
-├── <their-repo>/              ← AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, agents/ at ROOT; projects/ + agent-control/ (git-excluded)
-├── <their-repo>.worktrees/    ← one worktree per initiative: <slug>/
+├── <repo>/                    ← AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, agents/ at ROOT; projects/ + agent-control/ (git-excluded)
+├── <repo>.worktrees/          ← one worktree per initiative: <slug>/
 └── doug-clio-agents/          ← this kit, cloned as a sibling
-```
-```bash
-cd /workspaces
-git clone https://github.com/<owner>/doug-clio-agents
-./doug-clio-agents/agents/scripts/install-kit.sh /workspaces/<their-repo> --repo   # or --user (Claude only, no repo footprint)
-```
-**Already installed? Update it:**
-```bash
-git -C /workspaces/doug-clio-agents pull
-/workspaces/doug-clio-agents/agents/scripts/install-kit.sh /workspaces/<their-repo> --update   # keeps your agents/PROJECT_SETUP.md
-cd /workspaces/<their-repo> && agents/scripts/wt.py migrate && agents/scripts/wt-sync-kit --all && agents/scripts/wt.py check
 ```
 - **Why a sibling, not nested:** a clone inside the repo is a git repo inside a git repo: it shows as untracked, `git add .` turns it into a broken embedded repo, and the tools only auto-read files at the root.
 - **Why the root:** Claude Code reads `CLAUDE.md` from the working directory and the folders above it; Copilot reads `.github/copilot-instructions.md` at the repo root.
@@ -42,6 +64,10 @@ cd /workspaces/<repo>.worktrees/<slug> && claude "Read <repo>/agent-control/sess
 ```
 
 Then: `agents/scripts/wt.py check` verifies the layout (INDEX, required files, symlinks, ledger fields, issue links on PRs).
+
+## Pull requests and evidence
+- Every PR body starts with `Closes #N`, then one quick-look line: `**Complexity:** S · **Risk:** XS · **Value:** L · **Reversible:** Yes`. Each rating is justified in its own section ([PR_PROCESS](agents/shared/PR_PROCESS.md), [example](agents/templates/examples/PR_BODY_GOOD.md)).
+- Every fix is shown on the real API, before and after, not only in unit tests. `EVIDENCE.md` holds the findings, `evidence_tracking_log.md` every run ([EVIDENCE](agents/shared/EVIDENCE.md), [example](agents/templates/examples/EVIDENCE_GOOD.md)).
 
 ## Tool modes
 - **Claude Code CLI (default):** sessions in terminal tabs, real subagents, fresh Reviewer via a subagent or `claude -p`.
@@ -151,12 +177,13 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Conflict check → explicit on every PR and after every merge
 - Repo-specific start/run/test commands spread across rules → one PROJECT_SETUP.md to adjust per repo
 - Trackers → one short table per task (full tracker only for full projects)
-- Initiative folder for every project → 9 required short files + evidence/ in every folder; full-project extras kept but unused today
+- Initiative folder for every project → 10 required short files + evidence/ in every folder; full-project extras kept but unused today
 - Long write-ups → 2-minute files, written as you go
 - Test plan file with many T-ids → short table of cases + results
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
-- Evidence per test → evidence log for every claim (E-ids, wt.py evidence), cited in every decision and PR
+- Evidence per test → EVIDENCE.md with findings only (verdicts in words, real API before and after) + evidence_tracking_log.md with every run (wt.py)
+- New: quick-look block on every PR (Complexity, Risk, Value, Reversible)
 - Cross-session messaging → agent-control/ledger.md (Master id for routing, Main Session ids) + INBOX files
 - PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check
 - PR quality by convention → enforced: wt.py pr-lint before posting, pr-check before review, P2 for thin text
