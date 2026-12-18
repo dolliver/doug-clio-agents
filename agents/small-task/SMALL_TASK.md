@@ -3,9 +3,23 @@
 Back to [AGENTS.md](../../AGENTS.md). One screen version → [QUICK_RUN_SHEET](QUICK_RUN_SHEET.md).
 
 ## Mode gate (the first message of every task)
-> **Small task, fast feature or full project?** Small = one issue, one worktree, one PR, ~40–45 min. Fast feature = one small, low-risk addition: 5 min to a suggestion, your go, 5 min to build ([NEW_FEATURE_FAST](NEW_FEATURE_FAST.md)). Full = discovery, numbered decisions, a plan in batches, a tracker, hours to days. **Recommend: small task** (we're timeboxed).
+> **Small task, fast feature or full project?** Small = one issue, one worktree, one PR: 5 min research, your go, 5–10 min to fix and test, then PR and review in the background. Fast feature = one small, low-risk addition: 5 min to a suggestion, your go, 5 min to build ([NEW_FEATURE_FAST](NEW_FEATURE_FAST.md)). Full = discovery, numbered decisions, a plan in batches, a tracker, hours to days. **Recommend: small task** (we're timeboxed).
 
 Use the full process ([FULL_PROJECT](../full-project/FULL_PROJECT.md)) only when Doug asks, or when the task **grows** (several PRs, product decisions, many modules): then put a decision on Pending (a: narrow and stay small, b: switch to full project).
+
+## The clock (fits a 1-hour interview)
+| Stage | Box | What happens |
+|---|---|---|
+| **1. Research** | 5 min | In parallel: a Researcher finds the cause and 2–3 possible fixes; a Tester reproduces it on the real API with 3–5 variations and checks the impact. Ends with one short suggestion to Doug |
+| **Doug's go** | clock stops | One decision, with a recommendation. Ask a blocking question by minute 1–2; don't save it for the end |
+| **2. Execute** | 5 min, 10 at most | Failing test → smallest fix → the same variations again → full suite and lint |
+| **3. PR and review** | no fixed limit, but quick | Subagents write and lint the PR, then a fresh Reviewer checks it, until APPROVED. Meanwhile the Main Session stays free and the next task's research starts |
+
+- **Every step still happens, with its file** (TRACKER, EVIDENCE, TEST_PLAN, DECISIONS, REVIEW). Go faster by working in parallel, writing less and deciding sooner, never by skipping proof.
+- **Decide small, easily undone things yourself** and tell Doug in one line. Ask about scope, data, permissions or anything hard to undo.
+- **Show each step:** one line to Doug when it happens, with the clock and the file that proves it, like the [nine lines](NEW_FEATURE_FAST.md#show-every-step).
+- **Out of time?** Stop, say in two lines what is proved and what isn't, and offer: a) 5 more minutes, b) a smaller fix, c) park. Never call something fixed without the "after" run.
+- The one-off repo setup ([PROJECT_SETUP](../PROJECT_SETUP.md)) comes before the first clock.
 
 ## What "small" skips, and what it never skips
 A small task skips only the big-project overhead: discovery write-ups, the initiative folder and its planning/tracking files, large test plans. **Every PR still goes through the full cycle:** validate → worktree → failing test → fix → checks → commit → push → PR body + AI reviewer guide + engineering details → **Claude Reviewer** until APPROVED → Doug's ack → merge → verify. Skip a step only when Doug says so for that task.

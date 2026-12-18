@@ -114,10 +114,10 @@ A portable agent-instructions kit: how I work with coding agents (Claude Code CL
 | Mode | Use it for | Time |
 |---|---|---|
 | **[New feature, fast](agents/small-task/NEW_FEATURE_FAST.md)** | one small, low-risk addition | 5 min to a suggestion, your go, 5 min to build and test; then PR and review |
-| **[Small task](agents/small-task/SMALL_TASK.md)** (default) | a bug fix or a small change | about 40–45 min |
+| **[Small task](agents/small-task/SMALL_TASK.md)** (default) | a bug fix or a small change | 5 min research, your go, 5–10 min to fix and test; then PR and review |
 | **[Full project](agents/full-project/FULL_PROJECT.md)** | several PRs or product decisions | hours to days |
 
-All three keep the tracker, evidence, test plan, results and review. The fast mode does less of each, and stops when its clock runs out. Prompt: [agents/PROMPTS.md](agents/PROMPTS.md#6-new-feature-fast).
+All three keep the tracker, evidence, test plan, results and review. The first two fit a 1-hour interview: the research and build stages are on a clock, and the PR and review run in the background while the next task starts. The fast mode does less of each step. Prompt: [agents/PROMPTS.md](agents/PROMPTS.md#6-new-feature-fast).
 
 ## Where things go
 ```

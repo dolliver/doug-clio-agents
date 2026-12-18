@@ -39,10 +39,11 @@ Each Main Session gets its own worktree, port and DB from the lease registry ([W
 |---|---|
 | Map the repo | 5 min |
 | Triage issues | 5 min |
-| Validate / reproduce | 3–5 min |
-| Fix + reproduction + 3–5 variations (before and after) + checks | 15 min |
-| Review round | 3–5 min |
-| PR body + two comments, linted | 8–10 min |
+| Research: cause, possible fixes, reproduction and 3–5 variations "before", impact, suggestion (in parallel) | 5 min |
+| Execute, after Doug's go: failing test, fix, variations "after", suite, lint | 5 min, 10 at most |
+| PR body + two comments, linted | background, quick |
+| Review rounds | background, as long as they need |
+
 **Stuck rule:** when a box runs out, stop the helper, report where you are in two lines, and put a decision on Pending (push on / narrow / park).
 
 ## Keep a feedback loop

@@ -19,7 +19,7 @@ Project folder: /workspaces/<repo>/projects/issue-<nn>--issue-<nn>-<slug>/ (upda
 Known so far: <triage notes with E-ids, suspected file:line, siblings>
 Decided: <D-n choices that apply>
 Parallelism: ≤4 subagents, ≤3 running servers; stay available for steering.
-Timeboxes: validate 5–8 · fix + 3–5 variations 15 · PR text 8–10 · review 5 (min)
+Timeboxes: research 5 min · Doug's go · fix + 3–5 variations 5 min, 10 at most · PR and review in the background, quick, no fixed limit
 Rules: validate first and put the ack on Pending; every PR body starts with `Closes #<nn>`; every finding is explained in words, then its ID; `wt.py pr-lint` before posting, `wt.py pr-check` PASS before Ready for review.
 Report: agent-control/sessions/S<n>-issue-<nn>/STATUS.md after every step + `wt.py update issue-<nn> status=… subagents=… next=…`.
 ```

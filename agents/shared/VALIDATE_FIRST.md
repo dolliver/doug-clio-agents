@@ -1,6 +1,6 @@
 # Validate before fixing
 
-Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Tester** (or Researcher). Timebox: 3–5 min per issue.
+Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Tester** (or Researcher). Timebox: inside the 5-minute research box, in parallel with the Researcher.
 
 An issue is a claim, not a fact. Before any code changes:
 1. **Read** the issue and the code path it names, on latest `origin/<default branch>` ([WORKTREES](WORKTREES.md)). Note expected vs actual.

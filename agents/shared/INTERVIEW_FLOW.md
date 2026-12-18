@@ -1,4 +1,4 @@
-# Interview flow (60–90 min)
+# Interview flow (fits 1 hour)
 
 Back to [AGENTS.md](../../AGENTS.md). Goal: show how I really work, at interview speed. Run sheet per issue → [QUICK_RUN_SHEET](../small-task/QUICK_RUN_SHEET.md).
 
@@ -6,15 +6,15 @@ Back to [AGENTS.md](../../AGENTS.md). Goal: show how I really work, at interview
 | # | Step | Box | Role |
 |---|---|---|---|
 | 0 | Ask if `agents/` is OK to add. Mode gate → small task. | 1 min | Doug |
-| 1 | **Map the repo**: layout, entry points, models, tests, how to run them, CI. Three Researchers in parallel. | 5 min | Researchers |
+| 1 | **Map the repo**: layout, entry points, models, tests, how to run them, CI. Three Researchers in parallel, at the same time as step 2. | 5 min | Researchers |
 | 2 | **Triage issues** (`gh issue list`): one line each, impact (who, how bad, how often), effort, rank. Recommendation on Pending. | 5 min | Researcher |
 | 3 | **Pick** by impact first, then effort. Doug answers "D1 a". | 1 min | Doug |
-| 4 | **Validate**: reproduce with a failing test; impact; perspective on Pending. | 3–5 min | Tester |
-| 5 | **Fix in a worktree**: reproduction, fix, 3–5 variations before and after, suite, ruff. | 15 min | Developer |
-| 6 | **PR**: body + AI reviewer guide + engineering details from the worked examples; `pr-lint`, post, `pr-check` PASS. | 8–10 min | Developer |
-| 7 | **Review round** in a fresh session; fix if CHANGES REQUESTED. | 3–5 min | Reviewer |
+| 4 | **Research**: cause, possible fixes, reproduction, impact; one suggestion, then Doug's go. | 5 min | Researcher, Tester |
+| 5 | **Fix in a worktree**: reproduction, fix, 3–5 variations before and after, suite, ruff. | 5 min, 10 at most | Developer |
+| 6 | **PR**: body + AI reviewer guide + engineering details from the worked examples; `pr-lint`, post, `pr-check` PASS. | background, quick | Developer |
+| 7 | **Review round** in a fresh session; fix if CHANGES REQUESTED. | background, as long as it needs | Reviewer |
 | 8 | Doug's ack → merge (if wanted). | 1 min | Doug / Merge helper |
-| 9 | **Pipeline it:** validate the next issue while 5–7 run for this one. Feature: same loop, plus a 5-line plan and Doug's go first. | rest | all |
+| 9 | **Pipeline it:** research the next issue while 6–7 run for this one. Feature: same loop, plus a 5-line plan and Doug's go first. | rest | all |
 | 10 | Wrap-up: shipped, pending, what I'd do with more time. | 2 min | Doug |
 
 ## Talking points (narrate while helpers work)

@@ -26,9 +26,10 @@ AGENTS.md) and report the exact paths loaded ("Loaded: … | Role: … | Mode: �
 Start every new session with allow-all permissions (claude --dangerously-skip-permissions); subagents
 inherit it. Allow-all removes prompts, not rules: never push to main, never force push, no merge without my ack.
 
-Timebox: at most 5 minutes per task stage (explore, validate, fix, test, review, PR). If a stage runs
-over, stop it, report, and move on. Two stages get longer: fix + 3-5 edge-case variations (15 min) and
-PR text (10 min). Do fewer issues rather than thin tests or thin PR text. Prioritise small, low-hanging, high-impact fixes first.
+Timebox: per task, 5 minutes to research (cause, possible fixes, reproduction, impact) and give me one
+suggestion; then my go; then 5 minutes to fix and test, 10 at most. If a box runs out, stop, report and
+ask me. The PR and review then run in background subagents: quick, but as long as they need, while the
+next task's research starts. Keep every step and its file. Do fewer issues rather than thin tests or thin PR text. Prioritise small, low-hanging, high-impact fixes first.
 
 Start now: confirm what you read, flag TODOs in agents/PROJECT_SETUP.md, triage the open issues by
 impact/effort, recommend the first 3 sessions, and list anything pending on me with your recommendation.
@@ -37,4 +38,4 @@ impact/effort, recommend the first 3 sessions, and list anything pending on me w
 ## Variants
 - **One task only:** replace the last paragraph with "Start one Main Session for issue #N."
 - **Copilot:** paste the same text into a new Copilot chat. It has no real subagents, so it runs the stages sequentially ([TOOL_MODES](shared/TOOL_MODES.md)).
-- **Brief to a new session:** the Master writes it from [SESSION_BRIEF](templates/SESSION_BRIEF.md), which carries the same "load instructions, 5-minute stages" rules.
+- **Brief to a new session:** the Master writes it from [SESSION_BRIEF](templates/SESSION_BRIEF.md), which carries the same "load instructions, short clocks" rules.

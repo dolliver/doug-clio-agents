@@ -37,7 +37,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/DECISIONS.md                 5-part decisions, Pending on Doug
   agents/shared/EVIDENCE.md                  findings vs tracking log; verdicts; real API before/after
   agents/shared/GITHUB_MARKERS.md            markers, priorities, role signatures
-  agents/shared/INTERVIEW_FLOW.md            60–90 min run order + talking points
+  agents/shared/INTERVIEW_FLOW.md            1-hour run order + talking points
   agents/shared/MERGE_GATE.md                APPROVED + CI + Doug's ack → merge
   agents/shared/ORCHESTRATION.md             autonomous loop, parallelism, timeboxes
   agents/shared/PR_PROCESS.md                PR quality bar, body + 2 comments, lint → post → check
@@ -130,7 +130,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/DECISIONS.md](../agents/shared/DECISIONS.md) | 5-part decisions, Pending on Doug |
 | [agents/shared/EVIDENCE.md](../agents/shared/EVIDENCE.md) | findings vs tracking log; verdicts; real API before/after |
 | [agents/shared/GITHUB_MARKERS.md](../agents/shared/GITHUB_MARKERS.md) | markers, priorities, role signatures |
-| [agents/shared/INTERVIEW_FLOW.md](../agents/shared/INTERVIEW_FLOW.md) | 60–90 min run order + talking points |
+| [agents/shared/INTERVIEW_FLOW.md](../agents/shared/INTERVIEW_FLOW.md) | 1-hour run order + talking points |
 | [agents/shared/MERGE_GATE.md](../agents/shared/MERGE_GATE.md) | APPROVED + CI + Doug's ack → merge |
 | [agents/shared/ORCHESTRATION.md](../agents/shared/ORCHESTRATION.md) | autonomous loop, parallelism, timeboxes |
 | [agents/shared/PR_PROCESS.md](../agents/shared/PR_PROCESS.md) | PR quality bar, body + 2 comments, lint → post → check |
