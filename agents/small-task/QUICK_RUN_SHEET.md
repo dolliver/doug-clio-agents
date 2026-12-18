@@ -11,7 +11,7 @@ Back to [SMALL_TASK](SMALL_TASK.md). Target: ~40–45 min per issue (much of it 
 | 3 | (after ack) test → fix → same variations again (`wt.py fresh --phase after`, `wt.py api`) → add them to the repo's tests → `wt.py suite` + lint ([PROJECT_SETUP §5](../PROJECT_SETUP.md)) | Developer | 15 min | green, diff small, EVIDENCE.md: before/after table, cause, regressions, open points |
 | 4 | Read EVIDENCE.md as Doug would: is the bug real, is it fixed, what is open? No noise | Main Session | 1 min | `wt.py check` PASS |
 | 5 | `git fetch origin && git rebase $(agents/scripts/wt.py base)`, re-run tests + lint; write body, guide and details from the [worked examples](../templates/examples/PR_BODY_GOOD.md); `wt.py pr-lint` PASS on all three; push; post; `wt.py update <key> pr=<url>`; `wt.py pr-check <key>` PASS; only then `## Ready for review (round 1)` ([steps](../shared/PR_PROCESS.md)) | Developer | 8–10 min | pr-check PASS, PR URL |
-| 6 | Fresh Claude Reviewer round 1 (round 2 only if CHANGES REQUESTED) | Reviewer | 3–5 min | verdict comment |
+| 6 | Fresh Claude Reviewer round 1 (round 2 only if CHANGES REQUESTED) | Reviewer | 3–5 min | inline thread per finding + summary verdict |
 | 7 | Table for Doug → ack → merge; `wt-status --set <issue> merged` | Doug / Merge helper | 1 min | merged, main green |
 | 8 | `wt-down <issue>` (LEDGER row released); final STATUS.md | Main Session | 1 min | lease released |
 

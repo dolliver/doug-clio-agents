@@ -20,13 +20,19 @@ Act as a **staff software engineer** reviewing PRs (or a plan). Look for usabili
 ## 2. Each round
 1. Read the PR body and the `## AI reviewer guide` comment. Use the guide as **guidance, not as the truth**: look for its blind spots.
 2. Read the diff (`gh pr diff <n>`) and the code around it. Run the relevant tests at the head SHA when it helps verify a finding; a suite CI ran green on the exact SHA can be cited, not re-run.
-3. Post **every issue** as a comment on the exact line where possible, marker `**[P1|P2|P3] R-<pr#>-<n>: <title>**`: the problem, why it matters, a suggested fix.
-4. Finish with **one verdict comment**: `## Claude Reviewer verdict: APPROVED | CHANGES REQUESTED (round <n>)`, in full sentences ([template and example](../templates/REVIEW_POSTS.md)): P1/P2/P3 counts, each finding in words with its R-id, what you ran yourself, the edge cases you counted, concerns about the approach, remaining risk.
+3. Give **every finding, P3s included, its own inline thread** on the exact line ([how](REVIEW_LOOP.md#posting-inline-findings)), marker `**[P1|P2|P3] R-<pr#>-<n>: <title>**`: the problem, why it matters, a suggested fix.
+4. Post **one summary with the verdict, every round**, as the body of the same GitHub review. Never inline comments alone, and never findings only in the summary. Heading: `## Claude Reviewer verdict: APPROVED | CHANGES REQUESTED (round <n>)`, in full sentences ([template and example](../templates/REVIEW_POSTS.md)): P1/P2/P3 counts, each finding in one plain sentence with its R-id (detail stays in its thread), what you ran yourself, the edge cases you counted, concerns about the approach, remaining risk.
 5. Before the verdict, re-check `gh pr view <n> --json headRefOid`; if the head moved, say which SHA you reviewed.
 6. Reply to the Orchestrator in one line: verdict + R-ids.
 
 ## 3. Re-review rounds
-For each earlier finding: resolved with `Fixed in <sha>` → check it really is fixed, else reopen with why; `Not changing: <reason>` → accept or argue; open but acceptable → resolve it. New issues get the next R-numbers. New verdict comment for round n+1.
+A fresh Reviewer rechecks **every open thread at the new head**. **The Reviewer closes threads, never the Developer.**
+- **Fixed:** reply `Verified in <sha>: <what I ran or read, and the result>`, then resolve the thread.
+- **Not fixed:** reply with what is still wrong and leave it open.
+- **`Not changing: <reason>`:** reply `Accepted: <why>` and resolve it, or argue and leave it open.
+- **New issue:** new thread, next R-number.
+
+Then post the summary and verdict for round n+1, with a table: finding | fixed and closed / still open / accepted as is | how verified. **APPROVED only when every thread is resolved.**
 
 ## 4. Evidence
 - Every finding says what you ran or read and what it showed (log it with `wt.py evidence … --role Reviewer`, or `--note` for a file:line). Never cite an L-id on GitHub.
@@ -34,7 +40,7 @@ For each earlier finding: resolved with `Fixed in <sha>` → check it really is 
 - **Issue linked:** the body has `Closes #N` (or `Refs #N`) for the original issue near the top, and both comments reference `#N` (`gh pr view <n> --json closingIssuesReferences,body`). Missing = a **P2** finding.
 
 ## 5. Rules
-- **APPROVED** = no open P1s and every P2 fixed or deferred with Doug's OK. **PR text and edge-case P2s block APPROVED and are fixed, not deferred.** Priorities: P1 must fix before merge; P2 should fix; P3 optional.
+- **APPROVED** = every thread resolved: no open P1s, every P2 fixed or deferred with Doug's OK, every P3 fixed or accepted. **PR text and edge-case P2s block APPROVED and are fixed, not deferred.** Priorities: P1 must fix before merge; P2 should fix; P3 optional.
 - Never write code, push, approve on GitHub, or merge. Never write the phrase `human approval` (reserved for Doug).
 - End every comment with `— Claude Reviewer (AI)` ([GITHUB_MARKERS](GITHUB_MARKERS.md)).
 - Be concrete: full sentences, no filler.
