@@ -39,7 +39,7 @@ def _setup():
         if i >= 0:
             for line in txt[i + 6: txt.find("```", i + 6)].splitlines():
                 if "=" in line and not line.strip().startswith("#"):
-                    k, v = line.split("=", 1); out[k.strip()] = v.strip()
+                    k, v = (x.strip() for x in line.split("=", 1)); out[k] = v or out.get(k, "")   # a blank line never undoes a filled-in one
     return out
 _S = _setup()
 def cfg(k, d): return os.environ.get(k, _S.get(k, d))
@@ -416,7 +416,7 @@ def fresh(key, phase):
         sys.exit(f"BLOCKED: migrate/seed ran, but {t['db']} does not exist: the app ignores DATABASE_URL. Set WT_ENV=<its variable>={{dburl}} in PROJECT_SETUP section 6")
     if SERVICES: start_services(tk, pick(None))
     else: start(tk); wait_up(tk)
-    with Registry() as reg: reg.get(tk)["served"] = {"phase": phase, "code": fingerprint(t["path"]), "sha": head_of(t["path"]), "at": iso(now()), "calls": 0}; reg.save()
+    with Registry() as reg: reg.get(tk)["served"] = {"phase": phase, "code": fingerprint(t["path"]), "sha": head_of(t["path"]), "at": iso(now()), "calls": 0, "seeded": bool(seeds)}; reg.save()
     print(f"{phase}: {tk} serves {'the fix' if phase == 'after' else 'the base code'} ({head_of(t['path'])}) on a fresh database" + ("" if seeds else " (EMPTY: set WT_SEED_CMD, or create the data with --step calls)"))
 def wait_up(key):
     with Registry() as reg: r = reg.get(key)
@@ -487,6 +487,7 @@ def api(key, phase, case, expects, why, step_only, service, role, method, path, 
         try: status, body = call(method, f"http://127.0.0.1:{v['port']}{path}", sent, data); blocked = ""
         except Exception as e: status, body, blocked = 0, str(e), f"no HTTP response: {e}"
         if not blocked and status in (400, 401, 403, 404, 405, 415, 422) and not any(e.startswith("status=") for e in expects): blocked = f"HTTP {status}: the request was refused, so the case did not run. If the refusal is the result you are testing, add --expect status=<code>"
+        if not blocked and status >= 500 and not s.get("seeded"): blocked = f"HTTP {status} on a database that was never migrated or seeded: set WT_MIGRATE_CMD / WT_SEED_CMD in PROJECT_SETUP section 6, then run fresh again"
     else:
         req = full = redact(command); x = subprocess.run(activate(r) + command, shell=True, cwd=r["path"], env=svc_env(r), text=True, capture_output=True, stdin=subprocess.DEVNULL); status, body = x.returncode, x.stdout + x.stderr
         blocked = "the command could not run" if status in (2, 126, 127) or re.search(SETUP_ERR, body) else ""
