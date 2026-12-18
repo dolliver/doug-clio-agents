@@ -49,6 +49,17 @@ If a step fails, try up to 3 different fixes, then mark it BLOCKED with the exac
 ```
 **Next prompts** (start the Master, fast feature, reviews, resume after a stop): [agents/PROMPTS.md](agents/PROMPTS.md).
 
+### Optional: open Markdown files in preview
+Makes the tracker, evidence and other `.md` files open as formatted pages. In the Codespace, press **Cmd+Shift+P** (Windows: Ctrl+Shift+P) → **Preferences: Open User Settings (JSON)**, and add this inside the outer `{ }`:
+```json
+"workbench.editorAssociations": {
+  "*.md": "vscode.markdown.preview.editor"
+}
+```
+- **To edit a file:** right-click its tab → **Reopen Editor With…** → **Text Editor**.
+- **For one file only:** open it and press **Cmd+Shift+V** (Windows: Ctrl+Shift+V).
+- Use **User** settings, not Workspace settings: those are saved in the repo's `.vscode/settings.json` and could end up in a PR.
+
 ### Only install or update
 Already set up, or want a newer version? Paste this instead:
 
