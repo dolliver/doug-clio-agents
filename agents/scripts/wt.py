@@ -280,7 +280,7 @@ class Ev:
         self.s = json.load(open(self.p)) if os.path.exists(self.p) else {"next": 1, "logs": {}, "cases": [], "findings": []}
         return self
     def __exit__(self, *a): fcntl.flock(self.f, fcntl.LOCK_UN); self.f.close()
-    def new_id(self): n = self.s["next"]; self.s["next"] = n + 1; return f"E{n}"
+    def new_id(self): n = max(self.s["next"], highest(self.d, "E") + 1); self.s["next"] = n + 1; return f"E{n}"
     def save(self):
         json.dump(self.s, open(self.p, "w"), indent=1, ensure_ascii=False); p = os.path.join(self.d, "EVIDENCE.md")
         t = open(p).read() if os.path.exists(p) else ""
@@ -296,7 +296,7 @@ class Ev:
         """Append one L-entry; raw = (slug, text) is saved in evidence/."""
         p = os.path.join(self.d, LOGFILE); old = open(p).read() if os.path.exists(p) else ""
         if not old.strip(): open(p, "w").write(log_seed(os.path.basename(self.d).split("--")[0]))
-        lid = f"L{max([int(x[1:]) for x in L_HEAD.findall(old)] or [0]) + 1}"
+        lid = f"L{max([int(x[1:]) for x in L_HEAD.findall(old)] + [highest(self.d, 'L')]) + 1}"
         if raw:
             fn = f"{lid}-{re.sub(r'[^a-z0-9]+', '-', raw[0].lower())[:50].strip('-') or 'out'}.txt"; open(os.path.join(self.d, "evidence", fn), "w").write(raw[1]); fields = fields + [("Raw output", f"evidence/{fn}")]
         fence = "````" if "```" in excerpt else "```"
@@ -317,6 +317,28 @@ def tracker_head(ini):
 def tracker_rows(text):
     """Rows of the append-only table as lists of 7 cells; rows kept from an older format are not counted."""
     return [c for l in (text.split(T_HEAD, 1)[1].splitlines() if T_HEAD in text else []) if re.match(r"\| \d+ \|", l) for c in [split_row(l)] if len(c) == 7]
+def test_rows(text):
+    """(T-id, run, result, when, commit, evidence ids, what, type) for every row of every tracker table that has a Type column, hand-written ones too."""
+    out, ls, head = [], text.splitlines(), []
+    for i, l in enumerate(ls):
+        if not l.lstrip().startswith("|"): continue
+        c = split_row(l)
+        if i + 1 < len(ls) and re.fullmatch(r"\s*\|[\s:|-]+", ls[i + 1]): head = [x.lower() for x in c]; continue
+        col = lambda *w: next((k for k, h in enumerate(head) if h.startswith(w)), None); ty, what, res, when = col("type"), col("what"), col("result", "verdict", "status"), col("when")
+        if ty is None or len(c) <= ty or re.fullmatch(r"[\s:|-]+", l): continue
+        at = lambda k: "" if k is None else c[k - len(head)] if what is not None and k > what and len(c) >= len(head) else c[k] if k < len(c) else ""   # counted from the end, so a stray | in the text does no harm
+        row = " | ".join(c); tids = re.findall(r"\bT-?\d+\b", c[-1]) or re.findall(r"\bT-?\d+\b", row)[:1]; run = re.search(r"\bRUN-\d+\b", c[-1]) or re.search(r"\bRUN-\d+\b", row); sha = re.search(r"\bcommit `?(\w+(?:\+uncommitted)?)", row) or re.search(r"\b(?=[0-9a-f]*\d)([0-9a-f]{7,40})\b", c[-1])
+        for t in (tids if c[ty].upper().startswith("TEST") else []) or [""]: out.append((t, run.group(0) if run else "", at(res), at(when), sha.group(1) if sha else "", ", ".join(dict.fromkeys(re.findall(r"\b[EL]-?\d+\b", c[-1]))), at(what), c[ty].upper()))
+    return out
+def last_results(text): return {tnum(x[0]): x for x in test_rows(text) if x[0] and x[2] and x[2] != "-"}
+def highest(d, kind):
+    """The highest RUN, T, E or L number used in any table of TRACKER.md and TEST_PLAN.md, or in EVIDENCE.md: an id never gets a second meaning."""
+    out = [0]
+    for f in ("TRACKER.md", "TEST_PLAN.md", "EVIDENCE.md"):
+        p = os.path.join(d, f); t = open(p).read() if os.path.exists(p) else ""
+        t = re.sub(r"```.*?```", "", t, flags=re.S) if f == "EVIDENCE.md" else "\n".join(l for l in t.splitlines() if l.lstrip().startswith("|"))
+        out += [int(x) for x in re.findall(rf"\b{kind}-?(\d{{1,4}})\b", re.sub(r"`[^`\n]*`", "", t))]
+    return max(out)
 def tracker_compare(d, text):
     """-> (recorded pieces, text added since, problem). agent-control/trackers/ keeps every appended piece with a running hash."""
     f = tracker_state(d); parts = [json.loads(l) for l in open(f)] if os.path.exists(f) else []; h = ""; at = 0
@@ -337,7 +359,7 @@ def track(d, typ, by, what, result, links="", once=()):
         if once and any(all(o in " | ".join(r) for o in once) for r in rows): return 0
         new = "" if not text or text.endswith("\n") else "\n"
         if T_HEAD not in text: new += tracker_head(os.path.basename(d).split("--")[0]) if not text.strip() else f"\n## Append-only history from {iso(now())}\n\nThe rows above are from the old format, kept word for word.\n\n{T_HEAD}\n|---|---|---|---|---|---|---|\n"
-        n = max([int(r[0]) for r in rows] or [0]) + 1
+        n = max([int(x) for x in re.findall(r"^\s*\|\s*(\d{1,6})\s*\|", text, re.M)] or [0]) + 1
         new += f"| {n} | {iso(now())} | {typ} | {tcell(by)} | {tcell(what)} | {tcell(result)} | {tcell(links) or '-'} |\n"
         with open(p, "a") as t: t.write(new)
         h = parts[-1]["hash"] if parts else ""; text = tail + new   # tail = rows somebody added by hand: they count from now on
@@ -359,31 +381,60 @@ def plan_read(d):
     return ls, h, rows
 def plan_write(d, ls): open(os.path.join(d, "TEST_PLAN.md"), "w").write("\n".join(ls) + "\n")
 def plan_id(d, test):
-    """The id as TEST_PLAN.md writes it, or stop: a run can only be linked to an item that exists."""
+    """The id as TEST_PLAN.md writes it, or stop: a run can only be linked to an item that exists. Call it with the Ev lock held."""
+    convert_plan(d)
     hit = next((c[0] for c in plan_read(d)[2].values() if re.fullmatch(r"T-?\d+", test) and tnum(c[0]) == tnum(test)), None)
     return hit or sys.exit(f"{test} is not in TEST_PLAN.md. Add its row first, or leave --test out to get the next id")
+def find_item(d, test):
+    if not test: return None
+    with Ev(d): return plan_id(d, test)
 def plan_item(d, test, case, what="", name=""):
     """Find the item (by id, else by case name) or add it with the next id. Call it with the Ev lock held."""
     convert_plan(d); ls, h, rows = plan_read(d); case = tcell(case); i = next((i for i, c in rows.items() if (c[0] == test if test else c[1].casefold() == case.casefold())), None)
     if i is None:
-        last = max([tnum(c[0]) for c in rows.values()] + [tnum(r) for r in re.findall(r"^\| (T-?\d+) \|", "\n".join(ls), re.M)] + [0]) + 1
+        last = max([tnum(c[0]) for c in rows.values()] + [highest(d, "T")]) + 1
         c = [f"T-{last:03d}" if any("-" in x[0] for x in rows.values()) else f"T{last}", case, "", "", NOT_RUN, "", "", ""]; i = max(rows, default=h + 1) + 1; ls.insert(i, "")
     else: c = rows[i]
     for k, v in ((2, what), (3, name)):
         if v and c[k] in ("", "-"): c[k] = tcell(v)
     ls[i] = "| " + " | ".join(c) + " |"; plan_write(d, ls); return c[0]
 def convert_plan(d):
-    """Old before/after table -> the new table with the same ids and no results (none are invented); the old text stays below."""
+    """Any older or hand-written table -> the new table with the same ids; the old text stays below, word for word. True if there was one."""
     ls, h, _ = plan_read(d)
     if h is not None: return False
-    old = "\n".join(ls).strip(); items = [c for l in ls if re.match(r"\|\s*T-?0*[1-9]\d*\s*\|", l) for c in [split_row(l)] if len(c) > 1]; head = next((split_row(l) for l in ls if re.match(r"\|\s*T\s*\|", l)), [])
-    get = lambda c, w: next((c[i] for i, x in enumerate(head) if x.lower().startswith(w) and i < len(c)), "")
-    t = plan_seed(os.path.basename(d).split("--")[0]) + "".join("| " + " | ".join([c[0], c[1], get(c, ("input", "request")), get(c, "test name"), NOT_RUN + " in this format", "", "", ""]) + " |\n" for c in items)
-    open(os.path.join(d, "TEST_PLAN.md"), "w").write(t + (f"\n{KEPT}\n\n{old}\n" if old else "")); return bool(old)
+    old = "\n".join(ls).strip(); items, head = {}, []
+    for i, l in enumerate(ls):
+        c = split_row(l) if l.lstrip().startswith("|") else []
+        if c and i + 1 < len(ls) and re.fullmatch(r"\s*\|[\s:|-]+", ls[i + 1]): head = [x.lower() for x in c]
+        elif c and re.fullmatch(r"T-?0*[1-9]\d*", c[0]):
+            get = lambda *w: next((c[k] for k, x in enumerate(head) if k and k < len(c) and x.startswith(w)), "")
+            items.setdefault(tnum(c[0]), [c[0], get("case", "what", "test item", "item") or (c[1] if len(c) > 1 else ""), get("input", "request"), get("test name"), NOT_RUN + " in this format", "", "", ""])
+    with open(os.path.join(d, "TEST_PLAN.md"), "w") as f: f.write(plan_seed(os.path.basename(d).split("--")[0]) + "".join("| " + " | ".join(c) + " |\n" for c in items.values()) + (f"\n{KEPT}\n\n{old}\n" if old else ""))
+    import_results(d); return bool(old)
+def plan_matches(c, seen):
+    run = re.search(r"\bRUN-\d+\b", c[4]); return (run.group(0) if run else "") == seen[1] and c[4].startswith(seen[2] + " (")
+def import_results(d):
+    """Items and last results that only TRACKER.md has (hand-written rows) -> TEST_PLAN.md, marked as such. Only what the row says is copied."""
+    p = os.path.join(d, "TRACKER.md"); text = open(p).read() if os.path.exists(p) else ""; ls, h, rows = plan_read(d); n = 0; first = {}
+    if h is None: return 0
+    for x in test_rows(text):
+        if x[0]: first.setdefault(tnum(x[0]), x)
+    seen = last_results(text); have = {tnum(c[0]): i for i, c in rows.items()}; end = max(rows, default=h + 1) + 1
+    for t in sorted(first):
+        x = seen.get(t)
+        if t in have: i = have[t]; c = rows[i]
+        else: c = [first[t][0], re.split(r", (?:before|after) the fix:", first[t][6])[0] or "no name in the notes", "", "", NOT_RUN, "", "", ""]; i = None
+        if x and not plan_matches(c, x): c[4:] = [f"{x[2]} (from earlier notes{', ' + x[1] if x[1] else ''})", x[3], x[4], x[5]]
+        elif i is not None: continue
+        line = "| " + " | ".join(c) + " |"; n += 1
+        if i is None: ls.insert(end, line); end += 1
+        else: ls[i] = line
+    if n: ls[h + 2:end] = sorted(ls[h + 2:end], key=lambda l: tnum((split_row(l) or [''])[0])); plan_write(d, ls)
+    return n
 def test_result(ev, tid, case, phase, verdict, detail, by, sha, ids, run=None):
     """One executed test item: a new TRACKER row, and the last result in TEST_PLAN.md. Returns the run id."""
     d, ran = ev.d, ev.s.setdefault("ran", {})
-    if not run or tid in ran.get(run, []): run = f"RUN-{max([int(x[4:]) for x in ran] or [0]) + 1}"
+    if not run or tid in ran.get(run, []): run = f"RUN-{max([int(x[4:]) for x in ran] + [highest(d, 'RUN')]) + 1}"
     ran.setdefault(run, []).append(tid); short = verdict.split(" (")[0]
     track(d, "TEST", by, f"{case}, {phase}: {detail}", short, ", ".join([run, tid] + ids + [f"commit {sha}"]))
     ls, _, rows = plan_read(d); i, c = next((i, c) for i, c in rows.items() if c[0] == tid)
@@ -392,25 +443,22 @@ PHASE = {"before": "before the fix", "after": "after the fix", "fail": "before t
 def tracker_problems(d, judged):
     p = os.path.join(d, "TRACKER.md"); text = open(p).read() if os.path.exists(p) else ""; out = []
     if T_HEAD not in text: return ["TRACKER.md is in the old format: wt.py migrate"]
-    parts, _, bad = tracker_compare(d, text if text.endswith("\n") else text + "\n"); rows = tracker_rows(text)
+    parts, _, bad = tracker_compare(d, text if text.endswith("\n") else text + "\n")
     if not parts: out.append("TRACKER.md has no recorded hash in agent-control/trackers/: wt.py migrate")
     elif bad: out.append(f"TRACKER.md rows were {bad}; the original is in {os.path.relpath(tracker_state(d), MAIN)}")
     _, h, plan = plan_read(d)
     if h is None: return out + ["TEST_PLAN.md is in the old format: wt.py migrate"]
-    last = {}
-    for r in rows:
-        m = re.search(r"\b(RUN-\d+), (T-?\d+)\b", r[6]) if r[2] == "TEST" else None
-        if m: last[m.group(2)] = (m.group(1), r[5])
+    last = last_results(text)
     for c in plan.values():
-        run = re.search(r"\bRUN-\d+\b", c[4]); seen = last.pop(c[0], None)
+        seen = last.pop(tnum(c[0]), None); shown = f"{seen[1] or 'no RUN id'} ({seen[2]})" if seen else ""
         if c[4].startswith(NOT_RUN) or not c[4]:
-            if seen: out.append(f"TEST_PLAN.md says {c[0]} was not run, but TRACKER.md has {seen[0]} ({seen[1]})")
-        elif not seen or not run: out.append(f"TEST_PLAN.md shows a result for {c[0]} ({c[4]}) that has no TRACKER.md row")
-        elif run.group(0) != seen[0] or not c[4].startswith(seen[1] + " ("): out.append(f"TEST_PLAN.md shows {c[4]} for {c[0]}, but its last TRACKER.md row is {seen[0]} ({seen[1]})")
-    if last: out.append(f"tested items missing from TEST_PLAN.md: {', '.join(last)}")
+            if seen: out.append(f"TEST_PLAN.md says {c[0]} was not run, but TRACKER.md has {shown}")
+        elif not seen: out.append(f"TEST_PLAN.md shows a result for {c[0]} ({c[4]}) that has no TRACKER.md row")
+        elif not plan_matches(c, seen): out.append(f"TEST_PLAN.md shows {c[4]} for {c[0]}, but its last TRACKER.md row is {shown}")
+    if last: out.append(f"tested items missing from TEST_PLAN.md: {', '.join(x[0] for x in last.values())} (rows added by hand? wt.py migrate copies them over)")
     if judged and text.split(T_HEAD, 1)[0].count("\n| ") == 0:
         for t, w in (("ISSUE", "a summary of the issue"), ("IMPL", "what was changed")):
-            if not any(r[2] == t for r in rows): out.append(f"no {t} row: add {w} with wt.py track")
+            if not any(x[7].startswith(t) for x in test_rows(text)): out.append(f"no {t} row: add {w} with wt.py track")
     return out
 def track_cmd(key, typ, result, text, links, test, commit, corrects, by):
     """A row written by a person or agent: plain words first, ids only as links, and nothing that cannot be looked up."""
@@ -420,9 +468,9 @@ def track_cmd(key, typ, result, text, links, test, commit, corrects, by):
     if len(re.findall(r"[^\W\d_]{2,}", re.sub(r"\b(?:RUN|[TELDR])-?\d[\d-]*\b", "", text))) < 4: sys.exit("say what happened in plain words (at least 4); ids alone mean nothing to a reader")
     if typ == "DECISION" and not re.search(r"\bD-?\d+\b", links): sys.exit("name the decision: --links D-1 (its options and reason are in DECISIONS.md)")
     if typ == "TEST" and not (test and ids): sys.exit("a TEST row needs --test T2 and --links E3 or L4 (the recorded run). wt.py api, evidence --expect and suite write theirs themselves")
-    rows = tracker_rows(open(os.path.join(d, "TRACKER.md")).read()) if os.path.exists(os.path.join(d, "TRACKER.md")) else []
     if corrects:
-        if corrects.lstrip("#") not in [r[0] for r in rows]: sys.exit(f"there is no row {corrects} to correct")
+        p = os.path.join(d, "TRACKER.md")
+        if not os.path.exists(p) or not re.search(rf"^\s*\|\s*{re.escape(corrects.lstrip('#'))}\s*\|", open(p).read(), re.M): sys.exit(f"there is no row {corrects} to correct")
         text = f"Corrects row {corrects.lstrip('#')}: {text}"
     if typ in ("IMPL", "FIX") or commit:
         with Registry() as reg: r = reg.get(key)
@@ -469,7 +517,7 @@ def classify(cmd, rc, out):
     return "blocked", "it failed, but not as a test; for a job or CLI use wt.py api … -- <command>"
 
 def evidence(key, claim, cmd, note, role, source, observation, confidence, implication, expect, test=None):
-    d = task_dir(key); test = plan_id(d, test) if test else None; sha = head_of("."); br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"; raw = None; setup = False; out = ""
+    d = task_dir(key); test = find_item(d, test); sha = head_of("."); br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"; raw = None; setup = False; out = ""
     if note is not None: verdict, excerpt, cmd_txt = "NOTE (read, not run)", redact(note), ""
     else:
         r = subprocess.run(cmd, shell=True, text=True, capture_output=True); out = redact(r.stdout + r.stderr); cmd_txt = f"`{redact(cmd)}`"; setup = bool(SETUP_CMD.search(cmd)) and "pytest" not in cmd
@@ -616,7 +664,7 @@ def api(key, phase, case, expects, why, step_only, service, role, method, path, 
         reconcile_ports(reg); reg.save(); own = reg.get(key)
         if not own or own.get("base_of"): sys.exit(f"no active lease for {key}")
         base = reg.get(own["initiative"] + "-base")
-    d = os.path.join(PROJECTS_DIR, own["project"]); key = own["initiative"]; diff = changed_code(own["path"]); hint = f"run: wt.py fresh {key} --phase {phase}"; test = plan_id(d, test) if test else None
+    d = os.path.join(PROJECTS_DIR, own["project"]); key = own["initiative"]; diff = changed_code(own["path"]); hint = f"run: wt.py fresh {key} --phase {phase}"; test = find_item(d, test)
     r = base if phase == "before" and base and (base.get("served") or {}).get("phase") == "before" else own; s = r.get("served")
     if phase == "before" and r is own and diff: sys.exit(f"refused: the worktree's server code already differs from the base commit ({', '.join(diff[:4])}), so this would not be a `before`. {hint} (it starts the old code in a temporary worktree)")
     if not s or s["phase"] != phase: sys.exit(f"refused: no fresh `{phase}` server. {hint}")
@@ -1592,8 +1640,9 @@ def split_evidence(d, into=None):
 def split_tracker(d):
     """Old TRACKER.md and TEST_PLAN.md -> the append-only format. Old text is kept word for word; no result or event is made up."""
     out = []; p = os.path.join(d, "TRACKER.md"); text = open(p).read() if os.path.exists(p) else ""; rel = os.path.relpath(d, MAIN)
-    with Ev(d): plan = convert_plan(d)
+    with Ev(d): plan = convert_plan(d); more = import_results(d)
     if plan: out.append(f"{rel}/TEST_PLAN.md: new table with the same ids; the old one is kept below it")
+    if more: out.append(f"{rel}/TEST_PLAN.md: {more} item(s) taken from TRACKER.md, marked `from earlier notes`")
     if T_HEAD not in text: track(d, "NOTE", "wt.py", "Tracker and test plan moved to the append-only format; older events were not added", "migrated"); out.append(f"{rel}/TRACKER.md: old rows kept at the top, new rows go below")
     elif not os.path.exists(tracker_state(d)): track(d, "NOTE", "wt.py", "Started recording the hash of this file; changes to the rows above before now cannot be detected", "recorded"); out.append(f"{rel}/TRACKER.md: hash recorded from now on")
     return out

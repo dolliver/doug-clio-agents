@@ -10,7 +10,7 @@ The reproduction first, then **at least 3–5 distinct variations** from the [pi
 | T2 | boundary: <first / last / exactly full / one over> | | | not run yet | | | |
 
 - **You write** the first four columns: add a planned item with the next T-id and `not run yet`. Ids are permanent.
-- **`wt.py` writes** the last four and overwrites them on each run. It finds the item by `--test T2`, else by the `--case` name, else it adds a new one. Never type a result: `wt.py check` fails if it has no row in TRACKER.md.
+- **`wt.py` writes** the last four and overwrites them on each run. It finds the item by `--test T2`, else by the same `--case` name (a test: the same command), else it adds a new one with the next free id. To re-run an item under another name, pass `--test`. Never type a result: `wt.py check` fails if it has no row in TRACKER.md.
 
 **Skipped variations and why:** <e.g. other tenant: the helper runs no query>
 **Other bugs found (raised as separate issues, not fixed here):** <#N and one sentence>

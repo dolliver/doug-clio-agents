@@ -39,3 +39,5 @@ agents/scripts/wt.py track 57 --type NOTE --result "corrected" --corrects 2 "the
 | `evidence_tracking_log.md` | raw commands, retries and output |
 
 `wt.py check` fails if an earlier row was changed or removed (`agent-control/trackers/` holds a copy with a running hash; put the original text back from there) and if `TEST_PLAN.md` shows a result that has no row here. No scripts? Add the row by hand **at the end**.
+
+**Rows already written by hand?** They stay word for word. `wt.py migrate` copies their test items and last results into `TEST_PLAN.md`, marked `from earlier notes`, and starts recording the hash. New RUN, T, E and L ids continue after the highest one in `TRACKER.md`, `TEST_PLAN.md` and `EVIDENCE.md`, so an id never gets a second meaning.
