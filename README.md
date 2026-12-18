@@ -1,36 +1,32 @@
-# Agent instructions for Claude Code: set up in 3 steps
+# Agent instructions for Claude Code: set up a Codespace in 3 steps
 
 1. [Install Claude Code](#step-1-install-claude-code)
 2. [Install the GitHub CLI](#step-2-install-the-github-cli)
 3. [Give the agent its instructions](#step-3-give-the-agent-its-instructions)
 
-Run steps 1 and 2 in a terminal. Step 3 is a prompt you paste into Claude. Already have a tool? The first command in each step tells you.
+Run steps 1 and 2 in the **Codespace's terminal** (menu → Terminal → New Terminal). Step 3 is a prompt you paste into Claude. Already have a tool? The first command in each step tells you.
 
 ## Step 1: Install Claude Code
 Check first; if this prints a version, go to step 2:
 ```bash
 claude --version
 ```
-macOS, Linux, WSL or a Codespace:
+In the Codespace (the same command works on macOS, Linux and WSL):
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 Open a new terminal, then run `claude --version` again. If `claude` isn't found:
 ```bash
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc   # zsh: use ~/.zshrc
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 ```
 Run `claude` once and sign in yourself. Never paste an API key into a chat. Windows and other ways to install: [official guide](https://code.claude.com/docs/en/setup).
 
 ## Step 2: Install the GitHub CLI
-The agent uses `git` and `gh` for issues, pull requests and reviews. Check first (a Codespace often has both already):
+The agent uses `git` and `gh` for issues, pull requests and reviews. A Codespace normally has both, already signed in. Check:
 ```bash
 git --version; gh --version; gh auth status
 ```
-macOS:
-```bash
-brew install git gh
-```
-Debian, Ubuntu or a Codespace without `gh`:
+All three work? Go to step 3. If `gh` is missing, install it (Debian or Ubuntu, which most Codespaces use):
 ```bash
 type -p wget >/dev/null || (sudo apt update && sudo apt install wget -y)
 sudo mkdir -p -m 755 /etc/apt/keyrings /etc/apt/sources.list.d
@@ -39,16 +35,14 @@ sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
 sudo apt update && sudo apt install git gh -y
 ```
-Not signed in? Do this yourself, in the terminal:
-```bash
-gh auth login
-```
-Inside a Codespace, `gh` is normally signed in already, with access to that repo only. Other systems: [official guide](https://github.com/cli/cli#installation).
+In a Codespace, `gh` uses the Codespace's own token, which covers that repo only. If `gh auth status` says you're not signed in, run `gh auth login` yourself in the terminal.
+
+**On a Mac instead:** `brew install git gh`, then `gh auth login`. Other systems: [official guide](https://github.com/cli/cli#installation).
 
 ## Step 3: Give the agent its instructions
-Open your project's folder, start Claude, and paste the prompt. It installs these instructions, adapts them to the project, checks they work and creates the folders.
+Go to your project's folder, start Claude, and paste the prompt. It installs these instructions, adapts them to the project, checks they work and creates the folders.
 ```bash
-cd <your project folder> && claude
+cd /workspaces/<repo> && claude
 ```
 ```text
 Set up my agent instructions in this repo, prove they work, and leave everything ready to start.
