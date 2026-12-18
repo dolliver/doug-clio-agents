@@ -11,13 +11,15 @@ Usage:
   wt.py register-session <S-id>|--master [--id <claude-session-id>] [--tab <name>]
   wt.py inbox <S-id|MASTER> "<msg>" [--from <S-id>]
   wt.py evidence <key> "<claim>" [--expect fail|pass] [--role R] [--source path:line] [--observation T] [--confidence C]
-                 [--implication T] (-- <command...> | --note "<reference>")      log one run or note; --expect turns the result into a verdict
+                 [--implication T] [--test T2] (-- <command...> | --note "<reference>")      log one run or note; --expect turns the result into a verdict
   wt.py fresh <key> --phase before|after         restart on a new, seeded database: the old code (before) or the fix (after)
   wt.py api <key> --phase before|after --case "<name>" --expect "<json.path=value | status=N | text | not:text>" [--expect ...]
-            [--why "<why that is right>"] [--service backend] METHOD /path [-H "Name: value"]... [-d '<json>'|@file]
+            [--why "<why that is right>"] [--test T2] [--service backend] METHOD /path [-H "Name: value"]... [-d '<json>'|@file]
             --step = a set-up call of the case, not judged;  --no-api "<reason>" -- <command> = a job or CLI instead of a request
   wt.py finding <key> cause|regressions|open "<text>" [--log L3,L4] [--code path:first-last] [--replace E5]   write it into EVIDENCE.md
   wt.py suite <key> [-- <test command>]          full suite; each failing test is run again on the base code
+  wt.py track <key> --type ISSUE|TEST|IMPL|DECISION|PR|REVIEW|FIX|MERGE|NOTE --result "<short result>" "<what happened, in plain words>"
+            [--links "D-1, E3"] [--test T2] [--commit <sha>] [--corrects <row #>] [--who <role>]     one more row in TRACKER.md; rows are never edited
   wt.py smoke <key> [service] [url-path]         curl the worktree server, only if its port is uniquely leased
   wt.py pr-lint <body|guide|details> <file> [--issue N] [--docs-only]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
   wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
@@ -199,9 +201,8 @@ def project_files(initiative, wt_slug, mode, row, reason):
                       f"- What the evidence showed, in words (E-ids after each finding): {na('reproduction', 'copy it from EVIDENCE.md')}\n- Impact: {na('impact', 'size it after reproduction')}\n"
                       f"- Decision: {na('decision', 'record in DECISIONS.md')}\n- Fix / PR: {na('fix', 'after the ack')}\n",
         "FINDINGS.md": f"# Findings: {initiative}\n\n| # | Finding | Evidence IDs | Verified |\n|---|---|---|---|\n| F0 | {na('findings', 'Researcher/Tester append rows with E-ids')} | none | no |\n",
-        "TEST_PLAN.md": f"# Test plan: {initiative}\n\nReproduction first, then at least 3-5 variations, each run before AND after the fix: on the real API (wt.py api) and as a test.\n\n| T | Case | Input | Before the fix (output, E-id) | After the fix (output, E-id) | Test name | Kept in repo tests? |\n|---|---|---|---|---|---|---|\n"
-                        f"| T0 | {na('test cases', 'Tester adds the reproducing test as T1')} | - | - | - | - | - |\n\nSkipped variations and why: {na('picker review', 'go through the list in agents/shared/CHECKS_AND_TESTS.md')}\n",
-        "TRACKER.md": f"# Tracker: {initiative}\n\n| When | What | Who | Evidence IDs | Status |\n|---|---|---|---|---|\n| {iso(now())} | project folder created | wt.py | none | done |\n",
+        "TEST_PLAN.md": plan_seed(initiative) + f"\nSkipped variations and why: {na('picker review', 'go through the list in agents/shared/CHECKS_AND_TESTS.md')}\n",
+        "TRACKER.md": "",   # written by track(), so that its first row is recorded too
         "EVIDENCE.md": evidence_seed(initiative), LOGFILE: log_seed(initiative),
         "DECISIONS.md": f"# Decisions: {initiative}\n\nFields per decision: Decision ID · Problem · Options · Trade-offs · Recommendation · Evidence IDs · User choice · Reason.\n\n"
                         f"No decisions yet: {na('decisions', 'add D-1 when Doug must choose')}\n",
@@ -223,10 +224,12 @@ def make_project(initiative, wt_slug, mode="small", row=None, reason="not starte
     os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
     for name, txt in project_files(initiative, wt_slug, mode, row, reason).items():
         p = os.path.join(d, name)
+        if name == "TRACKER.md": continue
         old = open(p).read() if os.path.exists(p) else ""
         if not old.strip(): open(p, "w").write(txt)
         elif not [l for l in old.splitlines() if l.strip() and not l.startswith("#")]:   # headings only
             open(p, "a").write("\n" + UNAVAILABLE.format(reason=f"{name} had headings only", action="fill it from the PR and evidence/") + "\n")
+    if not os.path.exists(os.path.join(d, "TRACKER.md")) and not os.path.exists(tracker_state(d)): track(d, "NOTE", "wt.py", "Project folder created" + (f" for issue #{row['issue']}, with its own worktree on branch {row['branch']}" if row else ""), "done")
     if mode == "full":
         for name in FULL_EXTRA:
             p = os.path.join(d, name)
@@ -300,6 +303,142 @@ class Ev:
         open(p, "a").write("\n".join([f"## {lid} {title}", f"- Verdict: {verdict}"] + [f"- {k}: {v}" for k, v in fields if v] + ([fence, excerpt, fence] if excerpt else []) + ["", ""]))
         self.s["logs"][lid] = {"verdict": verdict, "setup": setup}; return lid
 
+# ---- TRACKER.md (append-only history) and TEST_PLAN.md (test items, last result only); rules: shared/EVIDENCE.md ----
+TYPES = ("ISSUE", "TEST", "IMPL", "DECISION", "PR", "REVIEW", "FIX", "MERGE", "NOTE")
+T_HEAD = "| # | When (UTC) | Type | Who | What happened | Result | Links |"; P_HEAD = "| T | Case | Request or input, and the right answer | Test name (kept in the repo?) | Last result | When (UTC) | Commit | Evidence |"
+NOT_RUN = "not run yet"; KEPT = "## Kept from the old format, word for word"
+def tcell(t): return cell(redact(str(t))).replace("<", "&lt;")
+def split_row(l): return [x.strip() for x in re.split(r"(?<!\\)\|", l.strip())[1:-1]]
+def who(default="Main Session"): return os.environ.get("WT_ROLE") or default
+def tracker_state(d): return os.path.join(CONTROL_DIR, "trackers", os.path.basename(d) + ".jsonl")
+def tracker_head(ini):
+    return (f"# Tracker: {ini}\n\nThe history of this initiative, oldest first. Append-only: `wt.py track` and the other commands add rows, nobody edits or reorders them; a correction is a new row that names the old one. "
+            f"More detail: T = [TEST_PLAN.md](TEST_PLAN.md) · E = [EVIDENCE.md](EVIDENCE.md) · L = [{LOGFILE}]({LOGFILE}) · D = [DECISIONS.md](DECISIONS.md) · R = [REVIEW.md](REVIEW.md). What is true now: [STATUS.md](STATUS.md).\n\n{T_HEAD}\n|---|---|---|---|---|---|---|\n")
+def tracker_rows(text):
+    """Rows of the append-only table as lists of 7 cells; rows kept from an older format are not counted."""
+    return [c for l in (text.split(T_HEAD, 1)[1].splitlines() if T_HEAD in text else []) if re.match(r"\| \d+ \|", l) for c in [split_row(l)] if len(c) == 7]
+def tracker_compare(d, text):
+    """-> (recorded pieces, text added since, problem). agent-control/trackers/ keeps every appended piece with a running hash."""
+    f = tracker_state(d); parts = [json.loads(l) for l in open(f)] if os.path.exists(f) else []; h = ""; at = 0
+    for x in parts:
+        h = hashlib.sha256((h + x["text"]).encode()).hexdigest()
+        if h != x["hash"]: return parts, "", f"{os.path.relpath(f, MAIN)} itself was changed"
+        if text[at:at + len(x["text"])] != x["text"]: return parts, "", f"changed or removed, first at: {x['text'].strip().splitlines()[-1][:110]}"
+        at += len(x["text"])
+    return parts, text[at:], ""
+def track(d, typ, by, what, result, links="", once=()):
+    """Add one row at the end of TRACKER.md, under a lock. once = texts; skip if a row already has all of them. Returns the row number (0 = skipped)."""
+    p = os.path.join(d, "TRACKER.md"); f = tracker_state(d); os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        text = open(p).read() if os.path.exists(p) else ""; lost = not text.strip() and os.path.exists(f)
+        if lost: text = "".join(json.loads(l)["text"] for l in open(f)); open(p, "w").write(text); print("TRACKER.md was missing or empty; its rows were put back from agent-control/trackers/")
+        parts, tail, bad = tracker_compare(d, text); rows = tracker_rows(text)
+        if once and any(all(o in " | ".join(r) for o in once) for r in rows): return 0
+        new = "" if not text or text.endswith("\n") else "\n"
+        if T_HEAD not in text: new += tracker_head(os.path.basename(d).split("--")[0]) if not text.strip() else f"\n## Append-only history from {iso(now())}\n\nThe rows above are from the old format, kept word for word.\n\n{T_HEAD}\n|---|---|---|---|---|---|---|\n"
+        n = max([int(r[0]) for r in rows] or [0]) + 1
+        new += f"| {n} | {iso(now())} | {typ} | {tcell(by)} | {tcell(what)} | {tcell(result)} | {tcell(links) or '-'} |\n"
+        with open(p, "a") as t: t.write(new)
+        h = parts[-1]["hash"] if parts else ""; text = tail + new   # tail = rows somebody added by hand: they count from now on
+        with open(f, "a") as t: t.write(json.dumps({"hash": hashlib.sha256((h + text).encode()).hexdigest(), "text": text}, ensure_ascii=False) + "\n")
+        if bad: print(f"warning: earlier rows of TRACKER.md were {bad}. Put them back from {os.path.relpath(f, MAIN)}; wt.py check fails until then", file=sys.stderr)
+        return n
+
+def plan_seed(ini):
+    return (f"# Test plan: {ini}\n\nThe test items and, for each, only its last result. Every earlier run is in [TRACKER.md](TRACKER.md). The reported bug is T1; then 3-5 variations, each run before AND after the fix on the real API (`wt.py api`) and as a test. "
+            f"Plan an item by adding a row with the next T-id and `{NOT_RUN}`; the last four columns are written by wt.py.\n\n{P_HEAD}\n|---|---|---|---|---|---|---|---|\n")
+def tnum(t): return int(re.sub(r"\D", "", t) or 0)
+def plan_read(d):
+    """-> (lines, header index or None, {line index: 8 cells})"""
+    p = os.path.join(d, "TEST_PLAN.md"); ls = open(p).read().splitlines() if os.path.exists(p) else []; h = next((i for i, l in enumerate(ls) if l.strip() == P_HEAD), None); rows = {}
+    for i in range(h + 2 if h is not None else len(ls), len(ls)):
+        if not ls[i].startswith("|"): break
+        c = split_row(ls[i])
+        if re.fullmatch(r"T-?\d+", c[0] if c else ""): rows[i] = (c + [""] * 8)[:8]
+    return ls, h, rows
+def plan_write(d, ls): open(os.path.join(d, "TEST_PLAN.md"), "w").write("\n".join(ls) + "\n")
+def plan_id(d, test):
+    """The id as TEST_PLAN.md writes it, or stop: a run can only be linked to an item that exists."""
+    hit = next((c[0] for c in plan_read(d)[2].values() if re.fullmatch(r"T-?\d+", test) and tnum(c[0]) == tnum(test)), None)
+    return hit or sys.exit(f"{test} is not in TEST_PLAN.md. Add its row first, or leave --test out to get the next id")
+def plan_item(d, test, case, what="", name=""):
+    """Find the item (by id, else by case name) or add it with the next id. Call it with the Ev lock held."""
+    convert_plan(d); ls, h, rows = plan_read(d); case = tcell(case); i = next((i for i, c in rows.items() if (c[0] == test if test else c[1].casefold() == case.casefold())), None)
+    if i is None:
+        last = max([tnum(c[0]) for c in rows.values()] + [tnum(r) for r in re.findall(r"^\| (T-?\d+) \|", "\n".join(ls), re.M)] + [0]) + 1
+        c = [f"T-{last:03d}" if any("-" in x[0] for x in rows.values()) else f"T{last}", case, "", "", NOT_RUN, "", "", ""]; i = max(rows, default=h + 1) + 1; ls.insert(i, "")
+    else: c = rows[i]
+    for k, v in ((2, what), (3, name)):
+        if v and c[k] in ("", "-"): c[k] = tcell(v)
+    ls[i] = "| " + " | ".join(c) + " |"; plan_write(d, ls); return c[0]
+def convert_plan(d):
+    """Old before/after table -> the new table with the same ids and no results (none are invented); the old text stays below."""
+    ls, h, _ = plan_read(d)
+    if h is not None: return False
+    old = "\n".join(ls).strip(); items = [c for l in ls if re.match(r"\|\s*T-?0*[1-9]\d*\s*\|", l) for c in [split_row(l)] if len(c) > 1]; head = next((split_row(l) for l in ls if re.match(r"\|\s*T\s*\|", l)), [])
+    get = lambda c, w: next((c[i] for i, x in enumerate(head) if x.lower().startswith(w) and i < len(c)), "")
+    t = plan_seed(os.path.basename(d).split("--")[0]) + "".join("| " + " | ".join([c[0], c[1], get(c, ("input", "request")), get(c, "test name"), NOT_RUN + " in this format", "", "", ""]) + " |\n" for c in items)
+    open(os.path.join(d, "TEST_PLAN.md"), "w").write(t + (f"\n{KEPT}\n\n{old}\n" if old else "")); return bool(old)
+def test_result(ev, tid, case, phase, verdict, detail, by, sha, ids, run=None):
+    """One executed test item: a new TRACKER row, and the last result in TEST_PLAN.md. Returns the run id."""
+    d, ran = ev.d, ev.s.setdefault("ran", {})
+    if not run or tid in ran.get(run, []): run = f"RUN-{max([int(x[4:]) for x in ran] or [0]) + 1}"
+    ran.setdefault(run, []).append(tid); short = verdict.split(" (")[0]
+    track(d, "TEST", by, f"{case}, {phase}: {detail}", short, ", ".join([run, tid] + ids + [f"commit {sha}"]))
+    ls, _, rows = plan_read(d); i, c = next((i, c) for i, c in rows.items() if c[0] == tid)
+    c[4:] = [tcell(f"{short} ({phase}, {run})"), iso(now()), tcell(sha), ", ".join(ids)]; ls[i] = "| " + " | ".join(c) + " |"; plan_write(d, ls); return run
+PHASE = {"before": "before the fix", "after": "after the fix", "fail": "before the fix", "pass": "after the fix"}
+def tracker_problems(d, judged):
+    p = os.path.join(d, "TRACKER.md"); text = open(p).read() if os.path.exists(p) else ""; out = []
+    if T_HEAD not in text: return ["TRACKER.md is in the old format: wt.py migrate"]
+    parts, _, bad = tracker_compare(d, text if text.endswith("\n") else text + "\n"); rows = tracker_rows(text)
+    if not parts: out.append("TRACKER.md has no recorded hash in agent-control/trackers/: wt.py migrate")
+    elif bad: out.append(f"TRACKER.md rows were {bad}; the original is in {os.path.relpath(tracker_state(d), MAIN)}")
+    _, h, plan = plan_read(d)
+    if h is None: return out + ["TEST_PLAN.md is in the old format: wt.py migrate"]
+    last = {}
+    for r in rows:
+        m = re.search(r"\b(RUN-\d+), (T-?\d+)\b", r[6]) if r[2] == "TEST" else None
+        if m: last[m.group(2)] = (m.group(1), r[5])
+    for c in plan.values():
+        run = re.search(r"\bRUN-\d+\b", c[4]); seen = last.pop(c[0], None)
+        if c[4].startswith(NOT_RUN) or not c[4]:
+            if seen: out.append(f"TEST_PLAN.md says {c[0]} was not run, but TRACKER.md has {seen[0]} ({seen[1]})")
+        elif not seen or not run: out.append(f"TEST_PLAN.md shows a result for {c[0]} ({c[4]}) that has no TRACKER.md row")
+        elif run.group(0) != seen[0] or not c[4].startswith(seen[1] + " ("): out.append(f"TEST_PLAN.md shows {c[4]} for {c[0]}, but its last TRACKER.md row is {seen[0]} ({seen[1]})")
+    if last: out.append(f"tested items missing from TEST_PLAN.md: {', '.join(last)}")
+    if judged and text.split(T_HEAD, 1)[0].count("\n| ") == 0:
+        for t, w in (("ISSUE", "a summary of the issue"), ("IMPL", "what was changed")):
+            if not any(r[2] == t for r in rows): out.append(f"no {t} row: add {w} with wt.py track")
+    return out
+def track_cmd(key, typ, result, text, links, test, commit, corrects, by):
+    """A row written by a person or agent: plain words first, ids only as links, and nothing that cannot be looked up."""
+    d = task_dir(key); typ = (typ or "").upper(); links = links or ""; ids = re.findall(r"\b[EL]\d+\b", links)
+    if typ not in TYPES: sys.exit(f"--type must be one of {', '.join(TYPES)}")
+    if not (result or "").strip(): sys.exit("--result is missing: a few words, e.g. \"done\", \"waiting for Doug\", \"option B\"")
+    if len(re.findall(r"[^\W\d_]{2,}", re.sub(r"\b(?:RUN|[TELDR])-?\d[\d-]*\b", "", text))) < 4: sys.exit("say what happened in plain words (at least 4); ids alone mean nothing to a reader")
+    if typ == "DECISION" and not re.search(r"\bD-?\d+\b", links): sys.exit("name the decision: --links D-1 (its options and reason are in DECISIONS.md)")
+    if typ == "TEST" and not (test and ids): sys.exit("a TEST row needs --test T2 and --links E3 or L4 (the recorded run). wt.py api, evidence --expect and suite write theirs themselves")
+    rows = tracker_rows(open(os.path.join(d, "TRACKER.md")).read()) if os.path.exists(os.path.join(d, "TRACKER.md")) else []
+    if corrects:
+        if corrects.lstrip("#") not in [r[0] for r in rows]: sys.exit(f"there is no row {corrects} to correct")
+        text = f"Corrects row {corrects.lstrip('#')}: {text}"
+    if typ in ("IMPL", "FIX") or commit:
+        with Registry() as reg: r = reg.get(key)
+        path = r["path"] if r and os.path.isdir(r["path"]) else MAIN; g = sh(f"git show --name-only --format=%h {shlex.quote(commit or 'HEAD')}", cwd=path, check=False).stdout.split()
+        if commit and not g: sys.exit(f"{commit} is not a commit in {path}")
+        if commit or r and sh("git rev-parse HEAD", cwd=path, check=False).stdout.strip() != merge_base(path): text = text.rstrip(". ") + f". Files: {', '.join(g[1:9])}" + (f" and {len(g) - 9} more" if len(g) > 9 else ""); links = ", ".join(filter(None, [links, f"commit {g[0]}"]))
+        else: links = ", ".join(filter(None, [links, "not committed yet"]))
+    if typ == "TEST":
+        with Ev(d) as ev:
+            known = set(ev.s["logs"]) | {x["id"] for x in ev.s["cases"] + ev.s["findings"] if x.get("id")}
+            if set(ids) - known: sys.exit(f"{', '.join(sorted(set(ids) - known))}: no such recorded run")
+            convert_plan(d); test = plan_id(d, test); run = test_result(ev, test, next(c[1] for c in plan_read(d)[2].values() if c[0] == test), "recorded by hand", result, text, by, head_of("."), ids); ev.save()
+        print(f"{run} {test}: {result}")
+    else: print(f"row {track(d, typ, by, text, result, links)} added to {os.path.join(d, 'TRACKER.md')}")
+    touch(key)
+
 # what a command's result means
 _WARN = re.compile(r"=+ warnings summary.*?(?=\n=+ |\n(?:FAILED|ERROR) |\n\d+ (?:passed|failed)|\Z)", re.S)
 def denoise(out):
@@ -329,8 +468,8 @@ def classify(cmd, rc, out):
     if re.search(r"AssertionError|FAILED \(|Tests?:?\s+.*\bfail|\d+ fail(?:ed|ing)", out): return "assert", ""
     return "blocked", "it failed, but not as a test; for a job or CLI use wt.py api … -- <command>"
 
-def evidence(key, claim, cmd, note, role, source, observation, confidence, implication, expect):
-    d = task_dir(key); sha = head_of("."); br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"; raw = None; setup = False; out = ""
+def evidence(key, claim, cmd, note, role, source, observation, confidence, implication, expect, test=None):
+    d = task_dir(key); test = plan_id(d, test) if test else None; sha = head_of("."); br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"; raw = None; setup = False; out = ""
     if note is not None: verdict, excerpt, cmd_txt = "NOTE (read, not run)", redact(note), ""
     else:
         r = subprocess.run(cmd, shell=True, text=True, capture_output=True); out = redact(r.stdout + r.stderr); cmd_txt = f"`{redact(cmd)}`"; setup = bool(SETUP_CMD.search(cmd)) and "pytest" not in cmd
@@ -346,6 +485,10 @@ def evidence(key, claim, cmd, note, role, source, observation, confidence, impli
                       (f"STILL BROKEN (failed in {before} and still fails)" if before else "FAILED UNEXPECTEDLY (is it a REGRESSION? `wt.py suite` runs the same tests on the base branch)")
         lid = ev.log(redact(claim), verdict, [("When", f"{iso(now())} · {role} · {br}@{sha}"), ("Command", cmd_txt), ("Source", source), ("Observation", redact(observation or "")), ("Confidence", confidence), ("Implication", implication)], excerpt, raw, setup)
         if verdict.startswith("BUG REPRODUCED"): ev.s.setdefault("reproduced", {})[cmd] = lid
+        if expect and note is None:
+            m = re.search(r"::(\w+)|-k[ =]['\"]?(\w+)", cmd); items = ev.s.setdefault("commands", {}); tid = items[cmd] = plan_item(d, test or items.get(cmd), claim, code_span(redact(cmd)), f"`{m.group(1) or m.group(2)}`" if m else "")
+            name = next(c[1] for c in plan_read(d)[2].values() if c[0] == tid); last = re.sub(r"^=+ | =+$", "", (excerpt.splitlines() or [""])[-1])[:160]
+            run = test_result(ev, tid, name, PHASE[expect], verdict, (f"could not run: {verdict[9:].split('); nothing')[0]}" if verdict.startswith("BLOCKED") else ("the test passes" if kind == "pass" else "the test fails") + (f", {last}" if last else "")), role, sha, [lid]); print(f"{run} {tid}")
         ev.save()
     touch(key); print(f"{lid} {verdict}")
     if excerpt and note is None: print(excerpt)
@@ -468,12 +611,12 @@ def call(method, url, headers, data):
     except urllib.error.HTTPError as e: x = e
     return x.code if isinstance(x, urllib.error.HTTPError) else x.status, x.read().decode("utf-8", "replace")
 
-def api(key, phase, case, expects, why, step_only, service, role, method, path, headers, data, command, no_api):
+def api(key, phase, case, expects, why, step_only, service, role, method, path, headers, data, command, no_api, test=None):
     with Registry() as reg:
         reconcile_ports(reg); reg.save(); own = reg.get(key)
         if not own or own.get("base_of"): sys.exit(f"no active lease for {key}")
         base = reg.get(own["initiative"] + "-base")
-    d = os.path.join(PROJECTS_DIR, own["project"]); key = own["initiative"]; diff = changed_code(own["path"]); hint = f"run: wt.py fresh {key} --phase {phase}"
+    d = os.path.join(PROJECTS_DIR, own["project"]); key = own["initiative"]; diff = changed_code(own["path"]); hint = f"run: wt.py fresh {key} --phase {phase}"; test = plan_id(d, test) if test else None
     r = base if phase == "before" and base and (base.get("served") or {}).get("phase") == "before" else own; s = r.get("served")
     if phase == "before" and r is own and diff: sys.exit(f"refused: the worktree's server code already differs from the base commit ({', '.join(diff[:4])}), so this would not be a `before`. {hint} (it starts the old code in a temporary worktree)")
     if not s or s["phase"] != phase: sys.exit(f"refused: no fresh `{phase}` server. {hint}")
@@ -498,6 +641,7 @@ def api(key, phase, case, expects, why, step_only, service, role, method, path, 
     with Ev(d) as ev:
         c = next((c for c in ev.s["cases"] if c["name"] == case), None)
         steps = list((c or {}).get("pending", {}).get(phase, []))
+        if test and (c or {}).get("t", test) != test: sys.exit(f"refused: the case \"{case}\" is already {c['t']}; use another --case or leave --test out")
         if not step_only:
             expects = expects or (c or {}).get("expect") or []
             if not expects: sys.exit("say what the correct answer is: --expect \"json.path=value\", \"status=422\", \"some text\" or \"not:some text\" (or --step for a set-up call)")
@@ -519,8 +663,13 @@ def api(key, phase, case, expects, why, step_only, service, role, method, path, 
                 c.setdefault("id", None); c["id"] = c["id"] or ev.new_id(); c["expect"] = expects; c.get("pending", {}).pop(phase, None)
                 c[phase] = dict(entry, steps=steps, got=redact(got), good=good, sha=s["sha"], code=s["code"], body=redact(body)[:3000])
                 verdict = f"{case_verdict(c)} [{c['id']}]"
+        run = s.get("run")
+        if not step_only:
+            tid = plan_item(d, test or (c or {}).get("t"), case, f"{code_span(req + (' ' + redact(data)[:160] if data else ''))}; right answer: {' and '.join(expects)}"); result = verdict if blocked else phase_verdict(phase, good, (c.get("before") if phase == "after" else None))
+            if not blocked: c["t"] = tid
+            run = test_result(ev, tid, case, PHASE[phase], result, f"could not run, {blocked}" if blocked else f"{'the API' if command is None else 'the command'} answered {shown_status}, {redact(got)}; right is {' and '.join(expects)}", role, s["sha"], ([c["id"]] if not blocked else []) + [lid], run); verdict += f" ({run}, {tid})"
         ev.save()
-    with Registry() as reg: x = reg.get(r["initiative"]); x["served"]["calls"] += 1; x["updated"] = iso(now()); reg.save()
+    with Registry() as reg: x = reg.get(r["initiative"]); x["served"]["calls"] += 1; x["served"]["run"] = run; x["updated"] = iso(now()); reg.save()
     print(f"{lid} {phase} {req} -> {shown_status}\n{verdict}"); print(redact(body)[:1200])
     if command is None and not step_only and method in ("POST", "PUT", "PATCH", "DELETE") and not blocked and status < 400: print("note: this only shows what the write returned. Send it with --step, then read the record back with a GET in the same --case.")
     if blocked: sys.exit(2)
@@ -601,6 +750,7 @@ def finding(key, section, text, logs, code, replace):
         if old: ev.s["findings"][old[0]] = new
         else: ev.s["findings"].append(new)
         ev.save()
+    track(d, "ISSUE" if section == "cause" else "NOTE", who(), {"cause": "Cause: ", "regressions": "Regressions: ", "open": "Open item: "}[section] + new["text"], f"replaces the earlier text of {replace}" if replace else {"cause": "cause found", "regressions": "checked", "open": "open"}[section], ", ".join([new["id"]] + logs + ([block[0]] if block else [])))
     touch(key); print(f"{new['id']} written to {os.path.join(d, 'EVIDENCE.md')}")
 
 def suite(key, cmd):
@@ -622,7 +772,8 @@ def suite(key, cmd):
         for x in (reg.get(r["initiative"]), reg.get(r["initiative"] + "-base")):
             if x: x.pop("served", None)
         reg.save()
-    with Ev(task_dir(key)) as ev:
+    d = task_dir(key)
+    with Ev(d) as ev:
         bad = [t for t in res if not t[1].startswith("also")]
         verdict = f"BLOCKED ({why}); nothing is proved" if kind == "blocked" else "REGRESSION" if any(t[1].startswith("REG") for t in res) else "NEW TEST FAILS" if bad else "UNCHANGED (nothing that worked is broken)"
         text = "\n".join([f"{t}: {w}" for t, w, _ in res]); lid = ev.log("full suite, compared with the base branch", verdict, [("When", f"{iso(now())} · {head_of(r['path'])}"), ("Command", f"`{redact(cmd)}`")], relevant(out) + ("\n\nOn the base branch:\n" + text if res else ""), ("full-suite", out + "".join(f"\n\n# base branch: {t}\n{o}" for t, _, o in res)))
@@ -630,6 +781,9 @@ def suite(key, cmd):
             prev = next((f for f in ev.s["findings"] if f.get("auto") == "suite"), None); f = prev or {"id": ev.new_id(), "section": "regressions", "auto": "suite"}
             f.update(text=f"Full suite with the fix (`{head_of(r['path'])}`): `{summary}`. " + ("No test fails." if not res else "Each failing test, run again on the base code:") + "".join(f"\n  - `{t}`: {w}." for t, w, _ in res), logs=[lid])
             if not prev: ev.s["findings"].append(f)
+        sid = [f["id"]] if kind != "blocked" else []; name = "Full test suite, compared with the base branch"
+        run = test_result(ev, plan_item(d, ev.s.get("suite_t"), name, code_span(redact(cmd)), "all"), name, "after the fix" if changed_code(r["path"]) else "before the fix", verdict, f"could not run: {why}" if kind == "blocked" else summary + (("; every failing test fails on the base branch too" if not bad else f"; {len(bad)} test(s) fail only with this change") if res else "; nothing fails"), who("Tester"), head_of(r["path"]), sid + [lid])
+        ev.s["suite_t"] = ev.s["ran"][run][-1]
         ev.save()
     touch(key); print(f"{lid} {verdict}\n{summary}\n{text}".strip())
     if kind == "blocked" or bad: sys.exit(1)
@@ -684,12 +838,19 @@ def update(key, pairs):
             e = reg.master if key == "MASTER" else reg.sessions.get(norm(key))
             if e is None: sys.exit(f"no active lease or session for {key}")
             e["updated"] = iso(now()); reg.save(); return
+        old = dict(r)
         for kv in pairs:
             k, v = kv.split("=", 1)
             if k not in allowed: sys.exit(f"field must be one of {sorted(allowed)}")
             if k == "status" and v not in STATUSES: sys.exit(f"status must be one of {sorted(STATUSES)}")
             r[k] = v
-        r["updated"] = iso(now()); r["expires"] = iso(now() + timedelta(hours=LEASE_HOURS)); reg.save()
+        r["updated"] = iso(now()); r["expires"] = iso(now() + timedelta(hours=LEASE_HOURS)); reg.save(); new = dict(r); keys = [kv.split("=", 1)[0] for kv in pairs]
+    if new.get("base_of"): return
+    d = os.path.join(PROJECTS_DIR, new["project"])
+    if "pr" in keys and new["pr"]: same_pr = old.get("pr") == new["pr"]; track(d, "PR", who(), f"Pull request {'updated' if same_pr else 'opened'} for issue #{new['issue']}", "updated" if same_pr else "opened", f"{new['pr']}, commit {head_of(new['path']) if os.path.isdir(new['path']) else 'n/a'}")
+    if "status" in keys and new["status"] != old["status"]:
+        again = old["status"] in ("merged", "parked") and new["status"] not in ("merged", "parked", "released"); st = new["status"]
+        track(d, "MERGE" if st == "merged" else "NOTE", who(), f"Work reopened after it was {old['status']}" if again else {"merged": "The pull request was merged", "parked": "Work parked; nobody is working on it now"}.get(st, f"Status changed from {old['status']} to {st}"), "reopened" if again else st, new.get("pr") or "")
 
 # ---- ports ----
 def next_port(reg, base=None, extra=()):
@@ -1216,10 +1377,19 @@ def review_post(pr, file, rnd, dry, replaces):
         if not src: sys.exit(f"review posted, but comment {replaces} is not on this PR; no link comment added")
         if not any(url and url in (c["body"] or "") and src["html_url"] in (c["body"] or "") for c in p2["comments"]): gh(["api", f"{p['api']}/issues/{n}/comments", "--method", "POST", "--input", "-"], {"body": f"The findings in [this earlier review comment]({src['html_url']}) now have their own threads: [round {rnd} review]({url})." + SIGN_R})
     if missing_: sys.exit(f"posted, but GitHub shows no thread for {', '.join(missing_)}; run the same command again")
-    with Registry() as reg: row = next((r for r in reg.active() if str(r.get("pr", "")).rstrip("/").endswith(f"/{p['owner']}/{p['repo']}/pull/{n}")), None)
-    rv_md = os.path.join(PROJECTS_DIR, row["project"], "REVIEW.md") if row else ""
-    if rv_md and not mine and os.path.exists(rv_md): open(rv_md, "a").write(f"| {rnd} | {p['head'][:12]} | {j['verdict']} | {'; '.join(public(f['title']).replace('|', '/') + ' (' + f['priority'] + ', ' + f['id'] + ')' for f in fs) or 'no new findings'} | see the threads: {url} |\n")
+    d = pr_project(p); rv_md = os.path.join(d, "REVIEW.md") if d else ""; th = found(p2)
+    if d:
+        cnt = ", ".join(f"{sum(f['priority'] == x for f in fs)} {x}" for x in ("P1", "P2", "P3")); opened = sum(not t["closed"] for t in th.values())
+        track(d, "REVIEW", "Claude Reviewer", f"Review round {rnd}: {j['summary'].strip()} New findings: {cnt}; threads open now: {opened}", j["verdict"], f"{url}, commit {p['head'][:12]}", once=(f"Review round {rnd}:", url) if mine else ())
+        for f in fs: track(d, "REVIEW", "Claude Reviewer", f"Finding ({f['priority']}): {f['title']}", "open", f"{f['id']}, {th[f['id']]['url']}", once=("Finding (", f"{f['id']}, "))
+    if rv_md and os.path.exists(rv_md) and url not in open(rv_md).read(): open(rv_md, "a").write(f"| {rnd} | {p['head'][:12]} | {j['verdict']} | {'; '.join(public(f['title']).replace('|', '/') + ' (' + f['priority'] + ', ' + f['id'] + ')' for f in fs) or 'no new findings'} | see the threads: {url} |\n")
     print(f"round {rnd} {j['verdict']}: {url or p['url']} ({len(fs)} finding(s), each with a thread)" + (" [was already posted; completed]" if mine else ""))
+
+def pr_project(p):
+    """Project folder of the lease that has this PR, or None (then nothing local is updated)."""
+    with Registry() as reg: row = next((r for r in reg.active() if str(r.get("pr", "")).rstrip("/").endswith(f"/{p['owner']}/{p['repo']}/pull/{p['n']}")), None)
+    if not row: print(f"note: no lease has this PR, so no TRACKER.md was updated. wt.py update <key> pr={p['url']}"); return None
+    return os.path.join(PROJECTS_DIR, row["project"])
 
 def review_reply(pr, rid, text, resolve):
     m = REPLY.match(text.strip())
@@ -1236,11 +1406,14 @@ def review_reply(pr, rid, text, resolve):
     if m.group(6) and not any(re.match(r"\s*Not changing:", r) for r in t["replies"]): sys.exit("Accepted answers a Developer's `Not changing: <reason>`; there is none in this thread")
     if dev and t["closed"]: sys.exit(f"{rid} is already closed")
     body = public(text.strip()) + (SIGN_D if dev else SIGN_R)
-    if not (t["replies"] and t["replies"][-1].replace("\r\n", "\n").strip() == body): gh(["api", f"{p['api']}/pulls/{p['n']}/comments/{t['first']}/replies", "--method", "POST", "--input", "-"], {"body": body})
+    fresh_reply = not (t["replies"] and t["replies"][-1].replace("\r\n", "\n").strip() == body)
+    if fresh_reply: gh(["api", f"{p['api']}/pulls/{p['n']}/comments/{t['first']}/replies", "--method", "POST", "--input", "-"], {"body": body})
     want = True if closing else False if m.group(7) else t["closed"]
     if want != t["closed"]:
         name = "resolveReviewThread" if want else "unresolveReviewThread"; got = gql(f"mutation($id:ID!){{{name}(input:{{threadId:$id}}){{thread{{isResolved}}}}}}", id=t["id"])[name]["thread"]["isResolved"]
         if got != want: sys.exit(f"replied, but GitHub did not {'close' if want else 'reopen'} the thread")
+    d = pr_project(p); said = re.sub(r"\s+", " ", public(text.strip())); state = "fixed, waiting for the recheck" if m.group(1) else "not changing, waiting for the Reviewer" if m.group(3) else "verified, thread closed" if m.group(4) else "accepted as is, thread closed" if m.group(6) else "still open"
+    if d: track(d, "FIX" if m.group(1) else "REVIEW", "Claude Developer" if dev else "Claude Reviewer", f"{t['title']}: {said}", state, f"{rid}, {t['url']}" + (f", commit {sha}" if sha else ""), once=() if fresh_reply else (tcell(said), state))
     print(f"{rid}: replied{', closed' if closing else ', stays open' if not dev else '; the Reviewer closes it after checking'}: {t['url']}")
 
 def review_problems(p):
@@ -1326,8 +1499,7 @@ def down(key, force):
             if r.get("base_of"): r["status"] = "released"; r["updated"] = iso(now()); print(f"{r['initiative']}: temporary base worktree removed"); continue
             link = os.path.join(PROJECTS_DIR, r["project"], "worktree")
             if os.path.islink(link) and not os.path.exists(link): os.remove(link)
-            st = os.path.join(PROJECTS_DIR, r["project"], "TRACKER.md")
-            if os.path.exists(st): open(st, "a").write(f"| {iso(now())} | worktree removed, lease released (no worktree link any more) | wt.py | none | done |\n")
+            if os.path.isdir(os.path.join(PROJECTS_DIR, r["project"])): track(os.path.join(PROJECTS_DIR, r["project"]), "NOTE", "wt.py", "Worktree removed and its port released; the project folder stays", "released", r.get("pr") or "")
             if sh(f"git branch -d {r['branch']}", cwd=MAIN, check=False).returncode == 0: print(f"deleted merged branch {r['branch']}")
             r["status"] = "released"; r["updated"] = iso(now()); print(f"{r['initiative']}: released port {', '.join(map(str, ports_of(r)))} (project folder kept: projects/{r['project']})")
         reg.save()
@@ -1379,7 +1551,7 @@ def migrate(old):
     for f in sorted(os.listdir(PROJECTS_DIR)):
         if os.path.isdir(os.path.join(PROJECTS_DIR, f)) and "--" in f and f not in [r["project"] for r in rows]:
             make_project(f.split("--")[0], f.split("--", 1)[1], "full" if os.path.exists(os.path.join(PROJECTS_DIR, f, "01_DISCOVERY.md")) else "small", None, reason="missing in the old layout (migrated)")
-        if os.path.isdir(os.path.join(PROJECTS_DIR, f)): moved += split_evidence(os.path.join(PROJECTS_DIR, f))
+        if os.path.isdir(os.path.join(PROJECTS_DIR, f)): moved += split_evidence(os.path.join(PROJECTS_DIR, f)) + split_tracker(os.path.join(PROJECTS_DIR, f))
     with Registry() as reg: reg.save()
     idx = os.path.join(PROJECTS_DIR, "INDEX.md")
     if os.path.exists(idx) and "| Kind |" in open(idx).read(): os.rename(idx, idx + ".old"); rebuild_index()
@@ -1416,6 +1588,15 @@ def split_evidence(d, into=None):
     if into == d: open(p, "w").write(evidence_seed(ini, "not recorded yet" if seeded else "only old log entries exist, judged by nobody"))
     with Ev(into) as ev: ev.s["next"] = max([ev.s["next"], *[n + 1 for n in nums]]); ev.save()
     return [f"{os.path.relpath(p, MAIN)}: " + ("new format" if seeded else f"{len(ids)} old entries moved to {LOGFILE}; the new EVIDENCE.md lists what is missing")]
+
+def split_tracker(d):
+    """Old TRACKER.md and TEST_PLAN.md -> the append-only format. Old text is kept word for word; no result or event is made up."""
+    out = []; p = os.path.join(d, "TRACKER.md"); text = open(p).read() if os.path.exists(p) else ""; rel = os.path.relpath(d, MAIN)
+    with Ev(d): plan = convert_plan(d)
+    if plan: out.append(f"{rel}/TEST_PLAN.md: new table with the same ids; the old one is kept below it")
+    if T_HEAD not in text: track(d, "NOTE", "wt.py", "Tracker and test plan moved to the append-only format; older events were not added", "migrated"); out.append(f"{rel}/TRACKER.md: old rows kept at the top, new rows go below")
+    elif not os.path.exists(tracker_state(d)): track(d, "NOTE", "wt.py", "Started recording the hash of this file; changes to the rows above before now cannot be detected", "recorded"); out.append(f"{rel}/TRACKER.md: hash recorded from now on")
+    return out
 
 def rebuild_index():
     for name in sorted(os.listdir(PROJECTS_DIR)):
@@ -1457,6 +1638,8 @@ def check():
             old = [c["id"] for c in cs if (c.get("after") or {}).get("got") and c["after"]["code"] != fp]
             if old: pr.append(f"the code changed after the `after` result of {', '.join(old)}: run wt.py fresh + wt.py api --phase after again")
         res(f"evidence {f.split('--')[0]}: findings only, real API cases before and after", not pr, "; ".join(pr))
+        pr = tracker_problems(os.path.join(PROJECTS_DIR, f), judged)
+        res(f"tracker {f.split('--')[0]}: append-only history intact, test plan matches it", not pr, "; ".join(pr))
     art = [r["path"] for r in rows if any(os.path.exists(os.path.join(r["path"], x)) for x in ("projects", "agent-control", "EVIDENCE.md", "evidence_tracking_log.md", "STATUS.md"))]
     res("no artefacts inside worktrees", not art, ", ".join(art))
     led = open(LEDGER).read() if os.path.exists(LEDGER) else ""
@@ -1505,14 +1688,15 @@ if __name__ == "__main__":
         command = None
         if "--" in a: i = a.index("--"); command = joined(a[i + 1:]); del a[i:]
         kw = dict(role=opt("--role", os.environ.get("WT_ROLE", "unknown")), note=opt("--note"), source=opt("--source"),
-                  observation=opt("--observation"), confidence=opt("--confidence"), implication=opt("--implication"), expect=opt("--expect"))
+                  observation=opt("--observation"), confidence=opt("--confidence"), implication=opt("--implication"), expect=opt("--expect"), test=opt("--test"))
+        if kw["test"] and not kw["expect"]: sys.exit("--test needs --expect fail|pass: without it the run has no verdict")
         if kw["expect"] not in (None, "fail", "pass"): sys.exit("--expect is fail (the test should show the bug) or pass")
         if len(a) < 2 or (command is None and kw["note"] is None): sys.exit(__doc__)
         evidence(a[0], " ".join(a[1:]), command, **kw)
     elif cmd == "api":
         command = None
         if "--" in a: i = a.index("--"); command = joined(a[i + 1:]); del a[i:]
-        kw = dict(phase=opt("--phase"), case=opt("--case"), expects=many("--expect"), why=opt("--why"), step_only=flag("--step"), service=opt("--service"), role=opt("--role", os.environ.get("WT_ROLE", "Tester")), headers=many("-H"), data=opt("-d"), no_api=opt("--no-api"))
+        kw = dict(phase=opt("--phase"), case=opt("--case"), expects=many("--expect"), why=opt("--why"), step_only=flag("--step"), service=opt("--service"), role=opt("--role", os.environ.get("WT_ROLE", "Tester")), headers=many("-H"), data=opt("-d"), no_api=opt("--no-api"), test=opt("--test"))
         if kw["phase"] not in ("before", "after") or not kw["case"] or len(a) != (1 if command else 3): sys.exit(__doc__)
         if command and not kw["no_api"]: sys.exit("a command instead of a request needs --no-api \"<why there is no endpoint for this>\"")
         if not command and not (re.fullmatch(r"[A-Z]+", a[1]) and a[2].startswith("/")): sys.exit("give METHOD /path, e.g. GET /contacts/1")
@@ -1521,6 +1705,10 @@ if __name__ == "__main__":
         phase = opt("--phase")
         if len(a) != 1 or phase not in ("before", "after"): sys.exit(__doc__)
         fresh(a[0], phase)
+    elif cmd == "track":
+        kw = dict(typ=opt("--type"), result=opt("--result"), links=opt("--links"), test=opt("--test"), commit=opt("--commit"), corrects=opt("--corrects"), by=opt("--who", who()))
+        if len(a) < 2: sys.exit(__doc__)
+        track_cmd(a[0], text=" ".join(a[1:]), **kw)
     elif cmd == "finding":
         kw = dict(logs=opt("--log"), code=opt("--code"), replace=opt("--replace"))
         if len(a) != 3: sys.exit(__doc__)

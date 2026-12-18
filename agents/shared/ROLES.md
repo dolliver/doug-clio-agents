@@ -15,5 +15,6 @@ Back to [AGENTS.md](../../AGENTS.md). Session tiers (Master → Main Sessions �
 
 - The Reviewer never reviews work it wrote and gets only the PR, not the Developer's reasoning.
 - The Reviewer re-runs one API case; tests without a real API run are a P2.
+- Every role leaves rows in TRACKER.md, through the `wt.py` commands it uses or `wt.py track`: Researcher ISSUE, Tester TEST, Developer IMPL, PR and FIX, Reviewer REVIEW, Main Session DECISION, Merge helper MERGE. Start helpers with `WT_ROLE=<role>` set, so the row says who ([format](../templates/TRACKER.md)).
 - One role per helper. Name the role in every report and every GitHub post (signature).
 - Full project: Researcher → discovery; Developer → implementation; Tester → test plan; Reviewer → plan and PR scrutiny; Merge helper → merge queue.

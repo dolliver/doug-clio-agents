@@ -15,6 +15,8 @@ claude -p "Read agents/shared/CLAUDE_REVIEWER.md and follow it. Review PR #<n> (
 - While a review runs, the Developer makes no changes in that worktree.
 
 ## Posting inline findings
+Use `wt.py review-post <pr> <findings.json>` ([format](../templates/REVIEW_POSTS.md)); it also adds the rows to TRACKER.md. The commands below are the fallback.
+
 A finding that exists only in the summary is a broken review: the author must see it in **Files changed**. Write `/tmp/review.json`:
 ```json
 {
@@ -36,7 +38,7 @@ gh api --paginate repos/<owner>/<repo>/pulls/<n>/comments --jq '.[] | "\(.id) \(
 - **Finding about the PR text:** put it on the changed line the text describes, so it has a thread that can be closed.
 - Re-running: list the threads first and never post the same R-id twice.
 
-**Reply, then close (Reviewer only, on the recheck):**
+**Reply, then close (Reviewer only, on the recheck):** `wt.py review-reply <pr> <R-id> "…" [--resolve]`. Fallback:
 ```bash
 gh api repos/<owner>/<repo>/pulls/<n>/comments/<comment-id>/replies --method POST --input /tmp/reply.json   # {"body": "Verified in <sha>: …"}
 gh api graphql -F n=<n> -f o=<owner> -f r=<repo> -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId body}}}}}}}'

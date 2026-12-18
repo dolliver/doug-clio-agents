@@ -56,10 +56,11 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/small-task/EVIDENCE_TRACKING_LOG.md   small-task: every run, append-only
   agents/templates/examples/EVIDENCE_GOOD.md             worked example: findings
   agents/templates/examples/EVIDENCE_LOG_EXAMPLE.md      worked example: part of the log
+  agents/templates/examples/TRACKER_GOOD.md              worked example: the history of one fix
   agents/templates/small-task/FINDINGS.md    small-task: findings table
   agents/templates/small-task/REVIEW.md      small-task: review rounds
   agents/templates/small-task/SUMMARY.md     small-task: one-screen summary
-  agents/templates/small-task/TEST_PLAN.md   small-task: cases + results
+  agents/templates/small-task/TEST_PLAN.md   test items + last result of each
   agents/templates/AI_REVIEWER_GUIDE.md      comment 1 (engineering)
   agents/templates/DECISION.md               5-part decision
   agents/templates/ENGINEERING_DETAILS.md    comment 2 (engineering)
@@ -77,7 +78,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/SESSION_STATUS.md         Main Session → Master status
   agents/templates/STATUS_AND_PENDING.md     status reply + Pending on Doug
   agents/templates/SUBAGENT_BRIEF.md         brief for any subagent
-  agents/templates/TRACKER.md                full project: full record
+  agents/templates/TRACKER.md                append-only history: format and commands
 
 /workspaces/<repo>/   (main checkout = the opened folder; both folders below are git-excluded via .git/info/exclude)
   projects/INDEX.md                                    one row per initiative: folder link, mode, status
@@ -86,6 +87,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
     evidence/                                          raw outputs (E<n>-<slug>.txt)
     worktree -> /workspaces/<repo>.worktrees/<slug>    symlink, visibility only; artefacts never go in the worktree
   agent-control/ledger.md                              THE human source of truth: Master id, Main Session ids, subagents, issue, PR, worktree, port, status, E/D ids, next action
+  agent-control/trackers/                              copy and running hash of each TRACKER.md (only wt.py writes it)
   agent-control/leases.json                            machine registry (only wt.py writes it)
   agent-control/BOARD.md                               Master board
   agent-control/sessions/INDEX.md                      every session: label, Claude session id, role, initiative
@@ -145,10 +147,11 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/templates/small-task/EVIDENCE_TRACKING_LOG.md](../agents/templates/small-task/EVIDENCE_TRACKING_LOG.md) | small-task: every run, append-only |
 | [agents/templates/examples/EVIDENCE_GOOD.md](../agents/templates/examples/EVIDENCE_GOOD.md) | worked example: findings |
 | [agents/templates/examples/EVIDENCE_LOG_EXAMPLE.md](../agents/templates/examples/EVIDENCE_LOG_EXAMPLE.md) | worked example: part of the log |
+| [agents/templates/examples/TRACKER_GOOD.md](../agents/templates/examples/TRACKER_GOOD.md) | worked example: the history of one fix |
 | [agents/templates/small-task/FINDINGS.md](../agents/templates/small-task/FINDINGS.md) | small-task: findings table |
 | [agents/templates/small-task/REVIEW.md](../agents/templates/small-task/REVIEW.md) | small-task: review rounds |
 | [agents/templates/small-task/SUMMARY.md](../agents/templates/small-task/SUMMARY.md) | small-task: one-screen summary |
-| [agents/templates/small-task/TEST_PLAN.md](../agents/templates/small-task/TEST_PLAN.md) | small-task: cases + results |
+| [agents/templates/small-task/TEST_PLAN.md](../agents/templates/small-task/TEST_PLAN.md) | test items + last result of each |
 | [agents/templates/AI_REVIEWER_GUIDE.md](../agents/templates/AI_REVIEWER_GUIDE.md) | comment 1 (engineering) |
 | [agents/templates/DECISION.md](../agents/templates/DECISION.md) | 5-part decision |
 | [agents/templates/ENGINEERING_DETAILS.md](../agents/templates/ENGINEERING_DETAILS.md) | comment 2 (engineering) |
@@ -166,7 +169,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/templates/SESSION_STATUS.md](../agents/templates/SESSION_STATUS.md) | Main Session → Master status |
 | [agents/templates/STATUS_AND_PENDING.md](../agents/templates/STATUS_AND_PENDING.md) | status reply + Pending on Doug |
 | [agents/templates/SUBAGENT_BRIEF.md](../agents/templates/SUBAGENT_BRIEF.md) | brief for any subagent |
-| [agents/templates/TRACKER.md](../agents/templates/TRACKER.md) | full project: full record |
+| [agents/templates/TRACKER.md](../agents/templates/TRACKER.md) | append-only history: format and commands |
 
 ## Install
 Paste [INSTALL_PROMPT](INSTALL_PROMPT.md) into Claude or Copilot (installs or updates). Manual commands, and why the kit sits beside the repo: [root README](../README.md). What each install mode touches: [scripts/README](scripts/README.md).

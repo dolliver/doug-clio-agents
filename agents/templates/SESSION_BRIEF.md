@@ -15,7 +15,7 @@ Register: agents/scripts/wt.py register-session S<n>-issue-<nn>
 Goal: <one line>          Done when: <PR APPROVED + CI green + Doug's ack + merged, or a parked recommendation>
 Mode: small task (Doug chose) | full project
 Worktree: /workspaces/<repo>.worktrees/issue-<nn>-<slug> · branch fix/<nn>-<slug> · private port <p> · DB <path>
-Project folder: /workspaces/<repo>/projects/issue-<nn>--issue-<nn>-<slug>/ (update STATUS, TRACKER, EVIDENCE (findings only), DECISIONS after every meaningful step; never write artefacts in the worktree)
+Project folder: /workspaces/<repo>/projects/issue-<nn>--issue-<nn>-<slug>/ (update STATUS, EVIDENCE (findings only), DECISIONS after every meaningful step; TRACKER is append-only: `wt.py track` for ISSUE, IMPL, DECISION, the other commands add their own rows; never write artefacts in the worktree)
 Known so far: <triage notes with E-ids, suspected file:line, siblings>
 Decided: <D-n choices that apply>
 Parallelism: ≤4 subagents, ≤3 running servers; stay available for steering.

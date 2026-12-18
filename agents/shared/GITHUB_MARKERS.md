@@ -1,6 +1,6 @@
 # GitHub markers, priorities and signatures
 
-Back to [AGENTS.md](../../AGENTS.md). The single definition; every role uses exactly these.
+Back to [AGENTS.md](../../AGENTS.md). The single definition; every role uses exactly these. Reviewer: post with `wt.py review-post`; `wt.py review-check <pr>` must PASS. Replies in threads: `wt.py review-reply`.
 
 | Marker | Posted by | Where |
 |---|---|---|

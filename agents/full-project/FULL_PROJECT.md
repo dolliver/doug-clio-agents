@@ -16,8 +16,8 @@ Back to [AGENTS.md](../../AGENTS.md). Documented so the pipeline exists; **not t
   04_PLAN.md              phases, batches, PR index
   05_IMPLEMENTATION_GUIDE.md  pointer to agents/shared/* (the process), plus initiative specifics
   06_DESIGN_CONTRACT.md   binding shared names, interfaces, config keys
-  TEST_PLAN.md            T-001…
-  TRACKER.md              THE TRACKER (template: templates/TRACKER.md)
+  TEST_PLAN.md            T-001…: the items and the last result of each
+  TRACKER.md              append-only history, one line per event (format: templates/TRACKER.md)
   REVIEW.md               review rounds (+ review/<pr#>.md)
   STATUS.md SUMMARY.md FINDINGS.md EVIDENCE.md evidence_tracking_log.md   required in every project folder; evidence/ + worktree symlink
   specs/<phase>_<area>.md step-by-step spec per PR
@@ -44,7 +44,7 @@ Subagents start with no memory: every brief carries everything, as paths and IDs
 | Testing | T results, B, evidence | tracker, bug-fix PRs, audit |
 
 ## Hand-over between sessions
-- **00_HANDOFF.md is *now*** (overwritten as work moves: in flight, waiting on Doug, watchers, next step, resume prompt). **TRACKER.md is *the full record*** (one row per PR, test, bug; never deleted).
+- **00_HANDOFF.md is *now*** (overwritten as work moves: in flight, waiting on Doug, watchers, next step, resume prompt). **TRACKER.md is *the history*** (append-only, one row per test run, change, decision, PR, review, bug and merge: [format](../templates/TRACKER.md)). **TEST_PLAN.md** holds the last result per T-id; open bugs and questions are listed in the handoff, and the PR index in `04_PLAN.md`.
 - Update the handoff after every meaningful step. Keep it tool-neutral (works for Claude CLI or Copilot: [TOOL_MODES](../shared/TOOL_MODES.md)).
 - **Taking over:** read README → 00_HANDOFF → TRACKER → the phase file; verify real state (`git -C <wt> status`, `git log -1`, `gh pr view`, `wt-status`); the repo and GitHub win over the file; write `Taken over by <session> at <time>`; continue from "Next step". A Reviewer never reviews its own fixes.
 - Before stopping: commit and push, or describe uncommitted work in the handoff.

@@ -7,4 +7,4 @@ Back to [FULL_PROJECT](../full-project/FULL_PROJECT.md). Created by `agents/scri
   00_HANDOFF.md  01_DISCOVERY.md  03_SOURCES.md  04_PLAN.md                                                (full-project extras)
   evidence/  worktree -> /workspaces/<repo>.worktrees/<slug>   (+ specs/ research/ tests/runs/ review/ _work/ as needed)
 ```
-Templates: [HANDOFF](HANDOFF.md) · [TRACKER](TRACKER.md) · decisions in the full D-xx form ([DECISIONS](../shared/DECISIONS.md)). Each file starts with a status line and links to the others.
+Templates: [HANDOFF](HANDOFF.md) · [TRACKER](TRACKER.md) (append-only) · [TEST_PLAN](small-task/TEST_PLAN.md) (last results) · decisions in the full D-xx form ([DECISIONS](../shared/DECISIONS.md)). Each file starts with a status line and links to the others.

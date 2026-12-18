@@ -183,10 +183,10 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Tool split Claude/Codex → Claude CLI or Copilot modes
 - Conflict check → explicit on every PR and after every merge
 - Repo-specific start/run/test commands spread across rules → one PROJECT_SETUP.md to adjust per repo
-- Trackers → one short table per task (full tracker only for full projects)
+- Trackers → one append-only history per task (`TRACKER.md`), one line per event, in both modes
 - Initiative folder for every project → 10 required short files + evidence/ in every folder; full-project extras kept but unused today
 - Long write-ups → 2-minute files, written as you go
-- Test plan file with many T-ids → short table of cases + results
+- Test plan file with many T-ids → short table of cases with the last result of each; earlier runs are in the tracker
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
 - Evidence per test → EVIDENCE.md with findings only (verdicts in words, real API before and after) + evidence_tracking_log.md with every run (wt.py)

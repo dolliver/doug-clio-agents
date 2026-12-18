@@ -12,4 +12,4 @@ Back to [DECISIONS](../shared/DECISIONS.md).
 - User choice: <filled when Doug answers "D-<n> b">
 - Reason: <Doug's reason, or the recommendation's if he just picked it>
 ```
-Doug answers "D<n> b". Recorded in the project folder's `DECISIONS.md` (one `## D-<n>` block each; the ledger lists the D-ids) and in `agent-control/sessions/<S-id>/DECISIONS.md` when Doug answers via the Master.
+Doug answers "D<n> b". Add a TRACKER row when you ask and when he answers: `wt.py track <key> --type DECISION --links D-<n> --result "option b" "Doug chose …, because …"`. Recorded in the project folder's `DECISIONS.md` (one `## D-<n>` block each; the ledger lists the D-ids) and in `agent-control/sessions/<S-id>/DECISIONS.md` when Doug answers via the Master.

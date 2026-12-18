@@ -48,6 +48,6 @@ A small task needs the **reproducing test plus at least 3–5 distinct variation
 
 How:
 1. Run every variation **before and after** the fix: on the real API (`wt.py api --phase before|after`; the old code runs in a temporary worktree, so no stashing) and as a test (`wt.py evidence --expect fail|pass`). Cover the reported flow end to end (create → act → read), another tenant and an invalid input. A case that already passed before is still useful; say that it guards existing behaviour.
-2. Add them to the repo's tests where they have lasting value (usually all; parametrise). Note one-off checks as such in TEST_PLAN.md.
+2. Add them to the repo's tests where they have lasting value (usually all; parametrise). Note one-off checks as such in TEST_PLAN.md, which shows the last result per item; every run is a row in TRACKER.md.
 3. Say why an obvious one was skipped, e.g. "other tenant: the helper runs no query".
 4. **A variation that exposes another bug is not fixed silently.** Report it to Doug as a separate issue (title, example, evidence) and mention it in the PR under "Found on the way".

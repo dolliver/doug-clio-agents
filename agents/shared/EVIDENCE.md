@@ -10,6 +10,8 @@ Back to [AGENTS.md](../../AGENTS.md). Level to aim for: [EVIDENCE_GOOD](../templ
 | `EVIDENCE.md` (E1, E2 …) | a person deciding if the bug is real and the fix works; 2-minute read | findings only: the real request and answer, the wrong code, the before/after table, regressions, what is open | failed attempts, typos, install problems, lint, git, commits, warnings, bare exit codes |
 | `evidence_tracking_log.md` (L1, L2 …) | agents, and anyone checking us | every run in order, automatic and append-only; raw output in `evidence/` | hand edits; being quoted in a PR |
 
+Two more files build on these: [`TEST_PLAN.md`](../templates/small-task/TEST_PLAN.md) has the last result per test item, [`TRACKER.md`](../templates/TRACKER.md) the append-only history with one line per event. `wt.py api`, `evidence --expect` and `suite` update both; `--test T2` links a run to an item.
+
 Each E-entry links the L-entries that prove it. `wt.py` writes both. It owns the parts of `EVIDENCE.md` between `<!-- wt:… -->` markers; text added outside them is kept.
 
 ## Verdicts are words, never an exit code
@@ -54,5 +56,5 @@ agents/scripts/wt.py finding 57 open "<not verified, or another bug with its iss
 - **Re-run, don't reuse:** after a code change, run `fresh` and the `after` cases again. `wt.py check` flags results that belong to older code.
 - **Never fabricate.** A gap reads "Evidence unavailable — reason — next required action".
 - A Reviewer re-runs one API case and one test.
-- `wt.py check` fails on log noise in `EVIDENCE.md`, a write that was never read back, and, once a PR is recorded, fewer than 4 cases run before and after.
+- `wt.py check` fails on log noise in `EVIDENCE.md`, a write that was never read back, a changed or removed TRACKER row, a TEST_PLAN result without a TRACKER row, and, once a PR is recorded, fewer than 4 cases run before and after.
 - Old one-file `EVIDENCE.md`? `wt.py migrate` moves it word for word into the log (ids marked `old E1`) and starts a new one that says what is missing.

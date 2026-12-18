@@ -16,6 +16,9 @@ States: not started · coding · pushed · PR raised · CI failing · in review 
 ## Waiting on Doug
 - <decision / ack>
 
+## Open bugs and questions
+- B-001 <what breaks, in words> (T-014) · OQ-01 <question>
+
 ## Background watchers
 - <what a helper was watching, so the next session re-checks it>
 
