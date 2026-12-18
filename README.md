@@ -1,20 +1,27 @@
 # Install or update in a Codespace: paste this into Claude or Copilot
 
 ```text
-Install or update the agent instructions (the "kit") in this Codespace.
+Install or update my agent instructions here, and adapt their settings until they work in this environment.
 
-Rules: change no application code. No commit, push, PR or issue edit. Never print secrets or env values. Never delete projects/, agent-control/ or worktrees. If a step fails, stop and show me the exact error.
+LIMITS: Don't change application code, dependency files or tracked files. Don't commit, push, or edit PRs or issues. Never print secrets or env values. Never delete projects/, agent-control/, or a worktree or database you didn't create in this run. Never stop a process you didn't start.
 
-<repo> below is the project's folder: the git repo under /workspaces that isn't doug-clio-agents and isn't a worktree. If there are several, ask me which one.
+WHEN A STEP FAILS: read the error, find the cause, fix it and retry, up to 3 different attempts. Then mark it BLOCKED with the exact error, continue with what doesn't depend on it, and tell me what you need.
+- You may change agents/PROJECT_SETUP.md, pick a free port, use tools already installed, and install the project's declared dependencies in a virtual environment.
+- Ask me before changing any script or check, using sudo, installing system packages, changing global settings, logging in, or touching a shared or cloud service.
+- Never skip a check, weaken a safety rule, edit a test or fake a result.
 
-1. Get the kit, beside the repo and never inside it. If /workspaces/doug-clio-agents exists: git -C /workspaces/doug-clio-agents pull --ff-only. Otherwise: git clone https://github.com/dolliver/doug-clio-agents /workspaces/doug-clio-agents
-2. In <repo>, record the output of git status --short and git worktree list.
-3. If <repo>/agents does not exist: /workspaces/doug-clio-agents/agents/scripts/install-kit.sh <repo> --repo. If it exists: the same script with --update. Then, in <repo>: agents/scripts/wt.py migrate, then agents/scripts/wt-sync-kit --all. migrate ends with the acceptance check; a FAIL there is a finding for step 4, not a reason to stop.
-4. Run agents/scripts/wt.py check. Compare git status --short and git worktree list with step 2: nothing new may show up. Explain every FAIL in plain words.
-5. If <repo>/agents/PROJECT_SETUP.new.md exists, add the sections and settings that are new in it to agents/PROJECT_SETUP.md. Keep every value already filled in there. Then delete PROJECT_SETUP.new.md.
-6. Read AGENTS.md, follow its "Session start", and list the exact paths you loaded.
-7. Work out how this repo runs, as AGENTS.md describes, and show me the table per service. Start nothing yet.
-8. Report briefly: installed or updated, the kit commit, the check result, the files loaded, and the decisions you need from me. Then wait.
+1. Find the OS, git, gh login, Python, Node, Docker, ports in use, and the project repo <repo> with its parent folder <root>. Use those paths wherever the kit says /workspaces. If several repos fit, ask me.
+2. Clone https://github.com/dolliver/doug-clio-agents into <root>/doug-clio-agents, or pull --ff-only if it's there.
+3. In <repo>, record git status --short and git worktree list.
+4. Run the kit's agents/scripts/install-kit.sh <repo> --repo, or --update if this kit is already installed. If agents/ belongs to someone else, ask me. Then run agents/scripts/wt.py migrate and agents/scripts/wt-sync-kit --all.
+5. Merge new settings from agents/PROJECT_SETUP.new.md, if it exists, keeping my values.
+6. Read AGENTS.md, follow "Session start", and list the files you loaded.
+7. Work out how the repo runs and put it in agents/PROJECT_SETUP.md: base branch, install, run, test, migrate and seed commands, ports, and the variable the app reads for its database.
+8. Prove it: create a throwaway worktree with agents/scripts/wt-up 99999 install-check --owner S0, start it on fresh seed data, make one real read-only API call and run the tests. Name tests that already fail on the base branch. Remove only that worktree with agents/scripts/wt-down 99999 --force.
+9. Run agents/scripts/wt.py check and compare with step 3.
+10. Report what works, what you adjusted and why, what is BLOCKED, and what you need from me. Then wait.
+
+If the scripts can't run here, follow "Without the scripts" in agents/scripts/README.md.
 ```
 
 Same text as a file: [agents/INSTALL_PROMPT.md](agents/INSTALL_PROMPT.md).
