@@ -20,6 +20,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/KICKOFF_PROMPT.md                   prompt to paste into the first (Master) session
   agents/PROJECT_SETUP.md                    ⚠️ the only project-specific file: build, run, API, tests, wt overrides
   agents/README.md                           this file: summary, tree, install, start
+  agents/PROMPTS.md                          start sheet: every prompt to paste, in order
   agents/INSTALL_PROMPT.md                   paste-in prompt: install or update the kit
   agents/full-project/DISCOVERY.md           discovery phase
   agents/full-project/FULL_PROJECT.md        initiative files, IDs, briefs, hand-over
@@ -111,6 +112,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/KICKOFF_PROMPT.md](../agents/KICKOFF_PROMPT.md) | prompt to paste into the first (Master) session |
 | [agents/PROJECT_SETUP.md](../agents/PROJECT_SETUP.md) | ⚠️ the only project-specific file: build, run, API, tests, wt overrides |
 | [agents/README.md](../agents/README.md) | this file: summary, tree, install, start |
+| [agents/PROMPTS.md](../agents/PROMPTS.md) | start sheet: every prompt to paste, in order |
 | [agents/INSTALL_PROMPT.md](../agents/INSTALL_PROMPT.md) | paste-in prompt: install or update the kit |
 | [agents/full-project/DISCOVERY.md](../agents/full-project/DISCOVERY.md) | discovery phase |
 | [agents/full-project/FULL_PROJECT.md](../agents/full-project/FULL_PROJECT.md) | initiative files, IDs, briefs, hand-over |

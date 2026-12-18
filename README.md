@@ -1,5 +1,7 @@
 # Install or update in a Codespace: paste this into Claude or Copilot
 
+**All the prompts in order** (install, setup check, start, review, resume): [agents/PROMPTS.md](agents/PROMPTS.md).
+
 ```text
 Install or update my agent instructions here, and adapt their settings until they work in this environment.
 
