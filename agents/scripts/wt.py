@@ -11,7 +11,7 @@ Usage:
   wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high|medium|low]
                  [--implication T] (-- <command...> | --note "<reference>")
   wt.py smoke <key> [url-path]                   curl the worktree server, only if its port is uniquely leased
-  wt.py pr-lint <body|guide|details> <file> [--issue N]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
+  wt.py pr-lint <body|guide|details> <file> [--issue N] [--docs-only]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
   wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
   wt.py sync-kit <key>|--all
   wt.py migrate [--from <old control dir>]       migrate the old /workspaces/wt/_control layout to the canonical one
@@ -386,7 +386,11 @@ def table_rows(t):
     return rows
 def blank(c): return c.strip(" `*_.…-–—?").lower() in ("", "n/a", "na", "same", "tbd")
 
-def lint(kind, text, issue=None):
+DOCS_ONLY = re.compile(r"^[-*\s]*\**Docs only:\**\s*(.+)$", re.M | re.I)
+def is_doc(f):
+    f = f.lower(); name = os.path.basename(f)
+    return f.endswith((".md", ".rst", ".adoc")) or name in ("license", "license.txt") or (f.startswith("docs/") and f.endswith((".txt", ".png", ".jpg", ".jpeg", ".gif", ".svg")))
+def lint(kind, text, issue=None, docs_only=False):
     """-> (problems, warnings). Length is only a warning: facts matter, not padding."""
     bad, warn = [], []; text = re.sub(r"<!--.*?-->", "", text.replace("\r\n", "\n"), flags=re.S)
     nofence = re.sub(r"^[ \t]*```.*?^[ \t]*```[ \t]*$", "", text, flags=re.S | re.M); prose = re.sub(r"`[^`\n]*`", "`code`", nofence)
@@ -416,7 +420,10 @@ def lint(kind, text, issue=None):
     for n in sorted(eids(nofence) - known): bad.append(f"E-{n:03d} is used but not explained in the Evidence summary table")
     for l in nofence.splitlines():
         if EID.search(l) and not re.search(r"[A-Za-z]{2,}", re.sub(r"(?i)local evidence|evidence|see|and", "", EID.sub("", l))): bad.append(f"line with only evidence IDs: {l.strip()[:60]}")
-    if kind == "body":
+    if kind == "body" and docs_only:
+        m = DOCS_ONLY.search(sec("How it was tested") or "")
+        if not m or len(re.findall(r"\w+", m.group(1))) < 5: bad.append("docs-only: `How it was tested` needs one line `Docs only: ` + why no behaviour can change and what you checked")
+    elif kind == "body":
         cases = table_rows(sec("How it was tested") or ""); full = {tuple(x.lower() for x in r[:2]) for r in cases if len(r) >= 5 and not any(blank(c) for c in r[:5])}
         if len(full) < MIN_CASES: bad.append(f"How it was tested: {len(full)} complete, distinct test-case rows; need at least {MIN_CASES} (reproduction + 3 variations) with case, input, before, after, test name")
         for m in re.finditer(r"\b(?:D-\d+|R-\d+-\d+)\b", prose): warn.append(f"internal ID in the body: {m.group(0)} (say it in words)")
@@ -430,9 +437,11 @@ def report(name, bad, warn):
     print(f"{'FAIL' if bad else 'PASS'} {name}: {len(bad)} problem(s), {len(warn)} warning(s)"); return not bad
 def pr_texts(pr):
     """Live PR -> (error, {kind: text or None}). The newest comment that starts with the marker heading counts."""
-    g = sh(f'gh pr view "{pr}" --json body,comments', cwd=MAIN, check=False)
+    g = sh(f'gh pr view "{pr}" --json body,comments,files,changedFiles', cwd=MAIN, check=False)
     if g.returncode: return "gh pr view failed: Evidence unavailable — " + (g.stderr.strip().splitlines() or ["unknown error"])[-1] + " — run gh auth status", {}
-    j = json.loads(g.stdout); out = {"body": j.get("body") or "", "guide": None, "details": None}
+    j = json.loads(g.stdout); out = {"docs_only": False, "body": j.get("body") or "", "guide": None, "details": None}
+    files = [f["path"] for f in j.get("files") or []]   # gh lists at most 100; an incomplete list never counts as docs-only
+    out["docs_only"] = bool(DOCS_ONLY.search(out["body"])) and bool(files) and len(files) == j.get("changedFiles", len(files)) and all(map(is_doc, files))
     for c in j.get("comments", []):
         for k, h in (("guide", "AI reviewer guide"), ("details", "Engineering details")):
             if re.match(rf"\s*(?:<!--.*?-->\s*)?##\s+{h}\b", c["body"], re.S | re.I): out[k] = c["body"]
@@ -442,9 +451,11 @@ def pr_problems(r, verbose=False):
     if err:
         if verbose: print(f"FAIL {err}")
         return [err]
-    allbad = []
+    allbad, docs = [], texts.pop("docs_only")
+    if DOCS_ONLY.search(texts["body"]) and not docs: allbad.append("body: says `Docs only`, but the PR changes other files (or the file list is incomplete); test rows are required")
+    if verbose and allbad: print("FAIL " + allbad[0])
     for k, t in texts.items():
-        bad, warn = ([f"comment `## {SECTIONS[k][0]}` not posted"], []) if t is None else lint(k, t, r["issue"])
+        bad, warn = ([f"comment `## {SECTIONS[k][0]}` not posted"], []) if t is None else lint(k, t, r["issue"], docs)
         if verbose: report(k, bad, warn)
         allbad += [f"{k}: {b}" for b in bad]
     return allbad
@@ -639,9 +650,9 @@ if __name__ == "__main__":
         if not a: sys.exit(__doc__)
         smoke(a[0], a[1] if len(a) > 1 else "/")
     elif cmd == "pr-lint":
-        issue = opt("--issue")
+        issue = opt("--issue"); docs = flag("--docs-only")
         if len(a) != 2 or a[0] not in SECTIONS: sys.exit(__doc__)
-        sys.exit(0 if report(f"{a[0]} {a[1]}", *lint(a[0], open(a[1]).read(), issue)) else 1)
+        sys.exit(0 if report(f"{a[0]} {a[1]}", *lint(a[0], open(a[1]).read(), issue, docs)) else 1)
     elif cmd == "pr-check":
         if not a: sys.exit(__doc__)
         pr_check(a[0])

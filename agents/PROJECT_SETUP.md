@@ -5,12 +5,26 @@
 Back to [AGENTS.md](../AGENTS.md). Prefilled for a FastAPI shape (`uvicorn app.main:app`); every value is an example until confirmed.
 
 ## 0. How this repo runs (the Master fills this first)
-Instruction: [AGENTS.md](../AGENTS.md#work-out-how-the-repo-runs-before-fixing-anything). One row per service and per piece of infrastructure. Cite `file:line` for each value. Unknown = "Evidence unavailable — reason — next action". Names of env variables only, never values.
+Instruction: [AGENTS.md](../AGENTS.md#work-out-how-the-repo-runs-before-fixing-anything); where to look, start order and isolation: [STACK](shared/STACK.md). Cite `file:line` for each value. Unknown = "Evidence unavailable — reason — next action". Names of env variables only, never values.
 
-| Service | Folder | Install | Start | Port | Depends on | Health check | Logs | Stop | Source (file:line) |
-|---|---|---|---|---|---|---|---|---|---|
-| TODO: database | | | | | | | | | |
-| TODO: backend | | | | | | | | | |
+**Services**, in start order (delete rows the repo doesn't have):
+
+| Service | Folder | Install | Start | Port | Depends on | Health check | Env variable names | Logs | Stop | Source (file:line) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TODO: database | | | | | | | | | | |
+| TODO: migrations + seed | | | | | | | | | | |
+| TODO: backend | | | | | | | | | | |
+| TODO: worker | | | | | | | | | | |
+| TODO: frontend | | | | | | | | | | |
+
+**Infrastructure** (cloud, containers, queues, caches, storage, search, third-party APIs, auth, deploy workflows):
+
+| What it is | Defined where (file:line) | Needed to run locally? | Local substitute (compose, emulator, fake, none) | Env variable names | Services that depend on it |
+|---|---|---|---|---|---|
+| TODO | | | | | |
+
+**Can't be tested locally:** TODO
+**Frontend's API address is set by:** TODO (variable or proxy, file:line) · **Backend's allowed origins:** TODO
 
 ## 1. Project type and framework   (TODO: confirm)
 Type: **FastAPI web API** (alternatives: Flask, Django, plain library, CLI).

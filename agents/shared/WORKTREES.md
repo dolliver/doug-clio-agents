@@ -35,5 +35,8 @@ Each initiative's files live in the **main checkout** at `projects/<initiative>-
 ## Instruction changes reach running worktrees
 The kit in each worktree is a copy. After editing any kit file in the main checkout: `agents/scripts/wt-sync-kit <issue>` (or `--all`) re-copies it into existing worktrees (never over files the repo tracks). Then tell each session: "instructions changed: re-read AGENTS.md and <file>".
 
+## Database, backend and frontend
+More than one part to run? Each worktree gets its own port per part and its own database on one shared server → [STACK](STACK.md).
+
 ## Commands
 Install, run, test and API commands for this repo: [PROJECT_SETUP](../PROJECT_SETUP.md) (the only project-specific file).

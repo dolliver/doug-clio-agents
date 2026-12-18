@@ -18,7 +18,9 @@ Every reader is on GitHub and **can't open our project folder, evidence log or c
 5. **Show before and after.** At least four test rows: the reported bug plus three variations (aim for 3–5, [picker list](CHECKS_AND_TESTS.md#edge-cases-pick-3-5-variations)), each with input, old result, new result and test name.
 6. **Be honest about gaps.** Name every failing test and show it fails on `main` too, or don't call it unrelated. Say what wasn't tested and which obvious variation was skipped, and why.
 7. **No stubs.** Never "See the PR comment", "See the body" or "recorded in E-024". Say it where you are.
-8. **Scale with the change; no padding.** Every line adds a fact. The linter only warns about length; never add words to silence it.
+8. **Infrastructure changes** also state the resources affected, rollout order, data-loss risk and rollback ([STACK §4](STACK.md#4-infrastructure)).
+9. **Docs-only PRs** (no code, config or dependency file): instead of test rows, write one line in "How it was tested": `Docs only: <why no behaviour can change, and what you checked>`, and lint with `--docs-only`. `pr-check` accepts it only if every changed file is documentation.
+10. **Scale with the change; no padding.** Every line adds a fact. The linter only warns about length; never add words to silence it.
 
 ## Link the original issue (every PR)
 - The PR body has `Closes #N` (GitHub's closing keyword: merging closes the issue) or `Refs #N` for partial work, **near the top**, one line per issue. The title may end with `(#N)`.

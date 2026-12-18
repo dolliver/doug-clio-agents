@@ -11,6 +11,7 @@ Act as a **staff software engineer** reviewing PRs (or a plan). Look for usabili
 3. **Security and tenant isolation:** every query/endpoint scoped to the tenant; input validated; no secrets/PII in code or logs; no injection.
 4. **Money and dates:** `Decimal` not float, explicit rounding; tz-aware datetimes, deadlines, end of day, DST.
 5. **Safety lens:** what could fail silently? False positives/negatives, stale data, tested ≠ shipped, ordering/races, rollback. The PR's "Impact and risk" must cover this; missing or hand-waved = a finding.
+   Infrastructure change: resources created, changed, replaced or deleted, rollout order, data-loss risk and rollback are all stated ([STACK §4](STACK.md#4-infrastructure)); missing = P1 if data could be lost, else P2.
 6. **Scope and simplicity:** smallest reasonable diff? Anything unrelated? Typed, readable, matches repo style?
 7. **PR text:** run `agents/scripts/wt.py pr-check <key>`, then read it as someone who knows nothing about our project folder. Thin, unexplained or stubbed text in the body, the guide or the engineering details (bare IDs, "see the comment", no user example, no before/after, "unrelated" failure without proof on `main`) = **P2**. A lint PASS is the minimum, not proof that it is good: check that the claims are true and match the diff.
 8. **For a plan or discovery doc:** wrong facts, missing options, wrong order, over-building, untested parts.

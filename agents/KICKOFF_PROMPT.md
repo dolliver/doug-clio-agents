@@ -14,7 +14,7 @@ its own chat unblocked for steering and runs the work through as many parallel s
 Before fixing anything, work out how the repo runs: one table per service (and infrastructure) with folder,
 install, start, port, depends on, health check, logs and stop, each citing its file, unknowns marked, no env
 values; save it in agents/PROJECT_SETUP.md section 0; then start them one at a time in dependency order,
-check each is healthy, and name exactly which one fails. Never deploy or apply.
+check each is healthy, and name exactly which one fails. Never deploy or apply. Details: agents/shared/STACK.md.
 
 This is an interview: demonstrate our process, instructions and agentic engineering, and land as many
 safe changes as possible. Follow our best practices: validate first, failing test first, one worktree

@@ -43,6 +43,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/ROLES.md                     Claude roles and what each never does
   agents/shared/SAFETY.md                    pre-flight, git, secrets, caps, ports, honesty
   agents/shared/SESSIONS.md                  3 tiers; agent-control/ channel; starting sessions
+  agents/shared/STACK.md                     full-stack + infrastructure: discover, start order, isolation
   agents/shared/TOOL_MODES.md                Claude CLI vs Copilot + mapping table
   agents/shared/VALIDATE_FIRST.md            reproduce, impact, perspective, ack
   agents/shared/WORKTREES.md                 latest main, worktrees, ports, DBs, lease registry
@@ -127,6 +128,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/ROLES.md](../agents/shared/ROLES.md) | Claude roles and what each never does |
 | [agents/shared/SAFETY.md](../agents/shared/SAFETY.md) | pre-flight, git, secrets, caps, ports, honesty |
 | [agents/shared/SESSIONS.md](../agents/shared/SESSIONS.md) | 3 tiers; agent-control/ channel; starting sessions |
+| [agents/shared/STACK.md](../agents/shared/STACK.md) | full-stack + infrastructure: discover, start order, isolation |
 | [agents/shared/TOOL_MODES.md](../agents/shared/TOOL_MODES.md) | Claude CLI vs Copilot + mapping table |
 | [agents/shared/VALIDATE_FIRST.md](../agents/shared/VALIDATE_FIRST.md) | reproduce, impact, perspective, ack |
 | [agents/shared/WORKTREES.md](../agents/shared/WORKTREES.md) | latest main, worktrees, ports, DBs, lease registry |

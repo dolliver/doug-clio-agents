@@ -13,8 +13,8 @@ Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bas
 | `wt-sync-kit <key>` · `--all` | copies changed kit files into existing worktrees | after editing the kit | untracked kit files in the worktrees |
 | `wt.py register-session <S-id>\|--master [--id <id>]` · `inbox <S-id\|MASTER> "<msg>"` · `update <key> field=value` | session ids, messages, ledger fields (mode, pr, subagents, status, owner, next) | every stage | `agent-control/` |
 | `wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence C] [--implication T] -- <command>` · `--note "<ref>"` | runs and logs a check, secrets redacted, prints the ID | every finding | project folder: `EVIDENCE.md`, `evidence/` |
-| `wt.py pr-lint <body\|guide\|details> <file> [--issue N]` | PR text quality bar; exit 1 on a problem | before posting | nothing |
-| `wt.py pr-check <key>` | the same lint on the live PR body and both comments | before Ready for review | nothing |
+| `wt.py pr-lint <body\|guide\|details> <file> [--issue N] [--docs-only]` | PR text quality bar; exit 1 on a problem. `--docs-only`: a `Docs only: <reason>` line replaces the test rows | before posting | nothing |
+| `wt.py pr-check <key>` | the same lint on the live PR body and both comments; docs-only accepted only if no code file changed | before Ready for review | nothing |
 | `wt.py smoke <key> [/path]` · `base` | calls the worktree's server, if its port is uniquely leased · prints the detected default branch | after start · any time | ledger · nothing |
 | `wt.py check` · `migrate [--from <dir>]` | checks the whole layout · migrates the old layout (`/workspaces/wt/_control`) into this one | end of a task · once | check: nothing; migrate: `projects/`, `agent-control/` |
 

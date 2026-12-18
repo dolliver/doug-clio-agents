@@ -34,5 +34,8 @@ The kit ships one (allow: pytest, ruff, git read and worktree commands, gh issue
 ## Honesty
 Report failures plainly. Never claim a test passed without showing its output. Mark guesses as guesses. "Not verified" is a valid status.
 
+## Infrastructure
+No `apply`, `deploy`, `destroy` or change to a cloud, cluster or real credential. Read-only checks only; a `plan` needs Doug's OK → [STACK §4](STACK.md#4-infrastructure).
+
 ## Permissions text (verbatim in every launch brief)
 "All permissions are enabled for this session/subagent. Preserve repository safety rules: no force push, no destructive reset/checkout, no secrets in output, no broad recursive deletion, and no edits to generated, cached, or database files." If allow-all can't be configured (tool, policy or org setting), report that exact limitation and never claim success.
