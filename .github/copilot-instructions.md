@@ -1,4 +1,4 @@
-**Session start (mandatory, every chat):** read `agents/README.md`, then `agents/PROJECT_SETUP.md` (flag TODOs), then the rule files for your role (list in `AGENTS.md` → Session start); in a session also its `BRIEF/STATUS/DECISIONS.md` in `/workspaces/wt/_control/sessions/<id>/`. Confirm: `Read: … | Role: … | Mode: …`. If Doug says instructions changed, re-read `AGENTS.md` and the changed file.
+**Session start (mandatory, every chat):** load `AGENTS.md`, `agents/README.md`, `agents/PROJECT_SETUP.md` (flag TODOs), your role/mode files (list in `AGENTS.md` → Session start), `agents/shared/CHECKS_AND_TESTS.md`, `agents/shared/SAFETY.md` and this file; in a session also `agent-control/sessions/<S-id>/BRIEF.md`, `DECISIONS.md`, `INBOX.md` and the project folder `projects/<initiative>--<slug>/`. Report the exact paths loaded: `Loaded: … | Role: … | Mode: … | Issue: #N`. Artefacts go in the project folder, never the worktree. Every PR body starts with `Closes #N`. If Doug says instructions changed, re-read `AGENTS.md` and the changed file.
 
 # Copilot instructions
 

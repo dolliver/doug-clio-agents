@@ -4,7 +4,7 @@ Back to [ORCHESTRATION](../shared/ORCHESTRATION.md). Every status reply uses thi
 
 ```
 Done: #12 → PR #41 (Claude Reviewer APPROVED r1, CI green; E5 suite) — waiting for your ack to merge
-In progress: #15 fix in /workspaces/wt/15 :8002 (~5 min) · #18 reproducing (~3 min)
+In progress: #15 fix in /workspaces/<repo>.worktrees/issue-15-<slug> :8002 (~5 min) · #18 reproducing (~3 min)
 
 Pending on Doug (answer like "1a, 2b"):
 1. #15 is real (E2): deadlines computed in UTC (E3); firms in UTC-8 see them a day early.

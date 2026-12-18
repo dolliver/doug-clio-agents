@@ -1,10 +1,10 @@
 # Session STATUS.md (written by each Main Session)
 
-Back to [SESSIONS](../shared/SESSIONS.md). Path: `/workspaces/wt/_control/sessions/<id>/STATUS.md`. Overwrite after every meaningful step.
+Back to [SESSIONS](../shared/SESSIONS.md). Path: `<repo>/agent-control/sessions/<id>/STATUS.md`. Overwrite after every meaningful step.
 
 ```markdown
-Session: S<n>-issue-<nn>-<slug>   Updated: <HH:MM>   Phase: validating | fixing | in review (r<n>) | waiting ack | merged | parked
-Lease: /workspaces/wt/<nn> · :<port> · pid <pid|none>
+Session: S<n>-issue-<nn> · Issue: #<nn> · PR: <url or none yet>   Updated: <HH:MM>   Phase: validating | fixing | in review (r<n>) | waiting ack | merged | parked
+Lease: /workspaces/<repo>.worktrees/<slug> · :<port> · pid <pid|none>
 PR: <url or none>   Head: <sha12>   Reviewer: <APPROVED|CHANGES REQUESTED r<n>|not yet>   CI: <state>
 
 Done: <bullets>

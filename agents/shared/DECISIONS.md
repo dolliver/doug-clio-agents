@@ -7,7 +7,7 @@ Back to [AGENTS.md](../../AGENTS.md). This is the single place for the decision 
 - **Every option and recommendation cites evidence** (E-ids, [EVIDENCE](EVIDENCE.md)): "Recommend: b (E3, E5)". Unbacked claims are marked UNVERIFIED and can't carry a recommendation.
 - **The recommendation considers letting go.** When the evidence shows a small or uncertain payoff, or a risk or complexity that outweighs it, say so unprompted with the numbers and make "park" or "drop" the recommended option. Stop sunk-cost work early.
 - **Keep the pending list visible:** in every status reply ("Pending on Doug") and, in full-project mode, in the tracker.
-- **Number every decision and record it:** small task → the chat list (`D1: b, because …`) and the AI reviewer guide; full project → `02_DECISIONS.md` and `09_TRACKER.md` with his choice and reason.
+- **Number every decision and record it:** every mode → the project folder's `DECISIONS.md` (fields: Decision ID, problem, options, trade-offs, recommendation, evidence IDs, user choice, reason; [template](../templates/DECISION.md)), a TRACKER.md row, and the AI reviewer guide.
 - Doug may not follow the recommendation: always record his choice and the reason.
 
 ## Compact form (small tasks)

@@ -16,7 +16,7 @@ safe changes as possible. Follow our best practices: validate first, failing tes
 per task, independent Claude Reviewer, PR body + 2 comments, conflict check, merge gate.
 
 Every new session and subagent must load the instructions before working (the "Session start" block in
-AGENTS.md) and confirm with "Read: … | Role: … | Mode: …". Put that requirement in every brief.
+AGENTS.md) and report the exact paths loaded ("Loaded: … | Role: … | Mode: … | Issue: #N"). Put that requirement in every brief.
 Start every new session with allow-all permissions (claude --dangerously-skip-permissions); subagents
 inherit it. Allow-all removes prompts, not rules: never push to main, never force push, no merge without my ack.
 

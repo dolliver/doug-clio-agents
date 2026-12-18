@@ -1,15 +1,15 @@
 ## Session start (mandatory)
-Every new session, subagent and Copilot chat, before any work:
-1. Read [agents/README.md](agents/README.md) (structure and summary).
-2. Read [agents/PROJECT_SETUP.md](agents/PROJECT_SETUP.md) and flag any TODO or wrong-looking value (Pending on Doug).
-3. Read the rule files for your role and mode:
+Every Main Session, subagent and Copilot chat, before any work:
+1. Load, in this order: [AGENTS.md](AGENTS.md), [agents/README.md](agents/README.md), [agents/PROJECT_SETUP.md](agents/PROJECT_SETUP.md) (flag any TODO or wrong value as Pending on Doug), your role/mode files (below), [agents/shared/CHECKS_AND_TESTS.md](agents/shared/CHECKS_AND_TESTS.md), [agents/shared/SAFETY.md](agents/shared/SAFETY.md), [.github/copilot-instructions.md](.github/copilot-instructions.md).
+2. Role/mode files:
    - **Master:** [SESSIONS](agents/shared/SESSIONS.md), [ORCHESTRATION](agents/shared/ORCHESTRATION.md), [DECISIONS](agents/shared/DECISIONS.md)
-   - **Main Session:** [SMALL_TASK](agents/small-task/SMALL_TASK.md), [QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md), [VALIDATE_FIRST](agents/shared/VALIDATE_FIRST.md), [WORKTREES](agents/shared/WORKTREES.md), [PR_PROCESS](agents/shared/PR_PROCESS.md)
-   - **Reviewer:** [CLAUDE_REVIEWER](agents/shared/CLAUDE_REVIEWER.md) (the review checklist)
-   - **Developer / Tester / Researcher:** your brief, plus [CHECKS_AND_TESTS](agents/shared/CHECKS_AND_TESTS.md) and [SAFETY](agents/shared/SAFETY.md)
-4. In a session: read your `BRIEF.md`, `STATUS.md` and `DECISIONS.md` in `/workspaces/wt/_control/sessions/<id>/`.
-5. Confirm in one line: `Read: … | Role: … | Mode: …`.
-6. Register in the LEDGER and find your peers: `agents/scripts/wt.py register-session --master` or `register-session <S-id>`; read `/workspaces/wt/_control/LEDGER.md`. Check your INBOX (`sessions/<S-id>/INBOX.md`, Master: `sessions/MASTER/INBOX.md`) at every stage boundary ([SESSIONS](agents/shared/SESSIONS.md)).
+   - **Main Session:** [SMALL_TASK](agents/small-task/SMALL_TASK.md), [QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md), [VALIDATE_FIRST](agents/shared/VALIDATE_FIRST.md), [WORKTREES](agents/shared/WORKTREES.md), [PR_PROCESS](agents/shared/PR_PROCESS.md), [EVIDENCE](agents/shared/EVIDENCE.md)
+   - **Reviewer:** [CLAUDE_REVIEWER](agents/shared/CLAUDE_REVIEWER.md)
+   - **Developer / Tester / Researcher:** your brief + [EVIDENCE](agents/shared/EVIDENCE.md)
+3. In a Main Session: read `agent-control/sessions/<S-id>/BRIEF.md`, `DECISIONS.md` and `INBOX.md`, and your project folder `projects/<initiative>--<slug>/` (README, STATUS, DECISIONS).
+4. Report the **exact paths loaded** in one line: `Loaded: <path>, <path>, … | Role: … | Mode: … | Initiative: … | Issue: #N`.
+5. Register and find peers: `agents/scripts/wt.py register-session --master` or `register-session <S-id>`; read `agent-control/ledger.md` (routing: the Master Orchestrator Session ID). Check your INBOX at every stage boundary.
+6. Permissions: all permissions are enabled where supported (`claude --dangerously-skip-permissions`; Copilot: its own approval settings). Every launch brief carries this text verbatim: "All permissions are enabled for this session/subagent. Preserve repository safety rules: no force push, no destructive reset/checkout, no secrets in output, no broad recursive deletion, and no edits to generated, cached, or database files." If they can't be configured, report that exact limitation and never claim success.
 
 **If Doug says the instructions changed:** re-read AGENTS.md and the changed file before continuing (in a worktree, after `agents/scripts/wt-sync-kit`).
 
@@ -28,7 +28,7 @@ Lost? Reread this file, then [agents/README.md](agents/README.md) and [INTERVIEW
 1. **Claude Master Orchestrator**: the first session, in the main checkout. Triages issues, keeps the board and the Pending-on-Doug list across sessions, starts one Main Session per topic. Never does task work.
 2. **Claude Main Session**: one per issue, in its own worktree, port and DB. Owns the issue end to end, runs its own subagents, reports via STATUS.md. Never starts other sessions.
 3. **Subagents**: Claude Researcher, Tester, Developer, Reviewer (fresh context), Merge helper ([ROLES](agents/shared/ROLES.md)).
-Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by **`LEDGER.md`** (Master and session ids, worktrees, ports, PIDs, subagents, status), plus INBOX files per session, leases, board, session briefs and status. Task artefacts live in the **main checkout's `projects/`** (git-excluded): one folder per task named after its S-id, worktree and branch (summary, findings, test plan, reviews, evidence), all visible in one place.
+Everything lives **under the main checkout**, git-excluded, so the opened folder shows it all ([Editor visibility](agents/README.md#editor-visibility-why-this-layout)): `agent-control/ledger.md` (human source of truth: Master and Main Session ids, subagents, issue, PR, worktree, port, status, evidence/decision ids, next action), `agent-control/sessions/` (INDEX, per-session BRIEF/STATUS/INBOX), and `projects/<initiative>--<worktree-slug>/` (README, STATUS, SUMMARY, FINDINGS, TEST_PLAN, TRACKER, EVIDENCE, DECISIONS, REVIEW, `evidence/`, `worktree` symlink). Worktrees: `/workspaces/<repo>.worktrees/<slug>`. Main Sessions update STATUS, TRACKER, EVIDENCE and DECISIONS after every meaningful step; subagents write findings to the project folder before returning.
 
 ## The rules that matter most
 1. **Mode gate first.** "Small task or full project?" plus a one-line trade-off. **Recommend small task** (the default). → [SMALL_TASK](agents/small-task/SMALL_TASK.md) · [QUICK_RUN_SHEET](agents/small-task/QUICK_RUN_SHEET.md) · [FULL_PROJECT](agents/full-project/FULL_PROJECT.md)
@@ -36,8 +36,8 @@ Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by *
 3. **Orchestrators only orchestrate.** The Master and each Main Session never code, test, research or review themselves; subagents do, in parallel where independent. A new topic goes to the Master, which starts a session.
 4. **Validate before fixing.** Reproduce, confirm it's real, size the impact, then ask for an ack (on the Pending list). → [VALIDATE_FIRST](agents/shared/VALIDATE_FIRST.md)
 5. **One worktree per issue, its own port and DB, leased in one registry.** Never work on `main`. → [WORKTREES](agents/shared/WORKTREES.md) · [scripts](agents/scripts/README.md)
-6. **Every PR gets the full cycle, small tasks too:** failing test → fix → checks → PR body (leaders/PMs) + `## AI reviewer guide` + `## Engineering details` → fresh **Claude Reviewer** until APPROVED → Doug's ack → merge. Every post signed `— Claude <Role> (AI)`. → [PR_PROCESS](agents/shared/PR_PROCESS.md) · [REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [MERGE_GATE](agents/shared/MERGE_GATE.md) · [GITHUB_MARKERS](agents/shared/GITHUB_MARKERS.md)
-7. **Evidence for everything.** Every claim, suggestion, decision, Pending item, status line, PR claim and finding cites E-ids from the task's `EVIDENCE.md` (`wt.py evidence`); no evidence = UNVERIFIED, never the basis of a recommendation. → [EVIDENCE](agents/shared/EVIDENCE.md)
+6. **Every PR gets the full cycle, small tasks too:** failing test → fix → checks → PR body (leaders/PMs) + `## AI reviewer guide` + `## Engineering details` → fresh **Claude Reviewer** until APPROVED → Doug's ack → merge. Every post signed `— Claude <Role> (AI)`. **Every PR links its issue:** `Closes #N` (or `Refs #N` for partial work) near the top of the body, one line per issue; `wt.py pr-check` before asking for review. → [PR_PROCESS](agents/shared/PR_PROCESS.md) · [REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [MERGE_GATE](agents/shared/MERGE_GATE.md) · [GITHUB_MARKERS](agents/shared/GITHUB_MARKERS.md)
+7. **Evidence for everything.** Every claim, suggestion, decision, Pending item, status line, PR claim and finding cites E-ids from the project folder's `EVIDENCE.md` (`wt.py evidence`, fields: ID, timestamp, source path:line, command/test, output excerpt, observation, confidence, implication); unsupported claims are prohibited; no evidence = UNVERIFIED, never the basis of a recommendation. → [EVIDENCE](agents/shared/EVIDENCE.md)
 8. **Safe by default:** no force push, no secrets in output, ports private, caps on servers and subagents, honest reporting. → [SAFETY](agents/shared/SAFETY.md)
 
 **Status replies are short:** Done / In progress / Pending on Doug (with recommendations). → [STATUS_AND_PENDING](agents/templates/STATUS_AND_PENDING.md)
@@ -49,7 +49,7 @@ Coordination is files in `/workspaces/wt/_control/` (outside the repo), led by *
 | Kit overview, folder tree, install, start in 3 commands | [agents/README.md](agents/README.md) |
 | What changed from my original full setup | [CHANGES_FROM_ORIGINAL](agents/CHANGES_FROM_ORIGINAL.md) |
 | Interview run order and talking points | [shared/INTERVIEW_FLOW](agents/shared/INTERVIEW_FLOW.md) |
-| Session tiers and the `_control/` channel | [shared/SESSIONS](agents/shared/SESSIONS.md) |
+| Session tiers and the `agent-control/` channel | [shared/SESSIONS](agents/shared/SESSIONS.md) |
 | Roles | [shared/ROLES](agents/shared/ROLES.md) |
 | Orchestration loop, parallelism, timeboxes | [shared/ORCHESTRATION](agents/shared/ORCHESTRATION.md) |
 | Decisions and the Pending list | [shared/DECISIONS](agents/shared/DECISIONS.md) |

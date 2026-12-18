@@ -1,6 +1,6 @@
 # INBOX.md (one per session, append-only)
 
-Back to [SESSIONS](../shared/SESSIONS.md). Path: `/workspaces/wt/_control/sessions/<S-id>/INBOX.md` (Master: `sessions/MASTER/INBOX.md`). Written only via `agents/scripts/wt.py inbox <S-id|MASTER> "<msg>" --from <S-id>`.
+Back to [SESSIONS](../shared/SESSIONS.md). Path: `<repo>/agent-control/sessions/<S-id>/INBOX.md` (Master: `sessions/MASTER/INBOX.md`). Written only via `agents/scripts/wt.py inbox <S-id|MASTER> "<msg>" --from <S-id>`.
 
 ```
 - 2026-12-18T10:04:12Z from MASTER: D1 a (Doug): fix now, siblings to a new issue

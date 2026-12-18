@@ -4,12 +4,14 @@ Back to [ORCHESTRATION](../shared/ORCHESTRATION.md). Every helper gets enough to
 
 ```
 Role: Claude <Researcher|Tester|Developer|Merge helper>. Session: <S-id>.
-Start: follow AGENTS.md → "Session start (mandatory)" for your role; confirm `Read: … | Role: … | Mode: …` in your first line.
+Start: load AGENTS.md, agents/README.md, agents/PROJECT_SETUP.md, <role/mode files>, agents/shared/CHECKS_AND_TESTS.md, agents/shared/SAFETY.md, .github/copilot-instructions.md; your first line reports the EXACT paths loaded: `Loaded: … | Role: … | Mode: … | Issue: #<n>`.
+Permissions: "All permissions are enabled for this session/subagent. Preserve repository safety rules: no force push, no destructive reset/checkout, no secrets in output, no broad recursive deletion, and no edits to generated, cached, or database files." If allow-all can't be configured, report that exact limitation and never claim success.
 Goal: <one line>. Done when: <observable result>. Timebox: <N min>; at the limit, stop and report.
 Context: issue #<n>; files <paths>; ruled out: <…>; decided: <D1 a …>.
-Where: worktree /workspaces/wt/<issue> on <branch>, port <p>, DB <path>. May touch: <files>. Never: main, other worktrees, other PRs.
+Where: worktree /workspaces/<repo>.worktrees/<slug> on <branch>, port <p>, DB <path>. May touch: <files>. Never: main, other worktrees, other PRs.
 Rules: <repo>/agents/shared/CHECKS_AND_TESTS.md, SAFETY.md; failing test first; sign GitHub posts "— Claude <Role> (AI)"; never merge.
+Write-back (before returning): findings into /workspaces/<repo>/projects/<initiative>--<slug>/ (FINDINGS/TEST_PLAN/REVIEW rows) and every claim via `wt.py evidence <key> … --source --observation --confidence --implication`; never write artefacts in the worktree.
 Evidence for the PR: <what the AI reviewer guide must cite>.
-Report (≤10 lines): result, evidence (commands + short output), files changed, SHA / PR URL, blockers, decisions needed (5-part, with recommendation).
+Report (≤10 lines): result, E-ids (no unsupported claims), files changed, SHA / PR URL, blockers, decisions needed (5-part, with recommendation).
 ```
 Full project adds: initiative path ("read 00_HANDOFF and README first"), spec section, T-ids, write-back (tracker row, handoff row, `_work/_report_<task>.md`).

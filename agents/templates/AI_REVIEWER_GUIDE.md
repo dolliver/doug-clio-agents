@@ -5,6 +5,8 @@ Back to [PR_PROCESS](../shared/PR_PROCESS.md). Posted right after the PR opens. 
 ```markdown
 ## AI reviewer guide
 
+**Issue:** #<issue> (PR body: `Closes #<issue>`)
+
 **Intent:** <the bug/feature, the chosen fix, what's deliberately out of scope>
 
 **Background and evidence:** <reproduction command + output before/after; issue link; impact estimate>

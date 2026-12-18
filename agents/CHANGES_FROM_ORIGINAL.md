@@ -74,10 +74,10 @@ Back to [AGENTS.md](../AGENTS.md).
 - Relay review requests → fresh subagent or `claude -p` with REVIEW_REQUEST template
 - Relay state block → shorter state lines in the review request
 - Lent worktree with lease file → read-only review in the worktree or detached worktree
-- Cross-session messaging → files in /workspaces/wt/_control/
+- Cross-session messaging → files in <repo>/agent-control/ (git-excluded; migrated from an earlier outside-repo control dir by wt.py migrate)
 - Main session → Master Orchestrator + one Main Session per issue
-- Session naming by chat title → session ids S<n>-issue-<nn>-<slug>
-- Worktree path and branch prefix → /workspaces/wt/<issue>, fix/ or feat/
+- Session naming by chat title → session labels S<n>-issue-<nn>
+- Worktree path and branch prefix → /workspaces/<repo>.worktrees/<slug>, fix/ or feat/
 - Worktree setup script → wt-up (venv, deps, kit copy, own port and DB)
 - Worktree teardown script → wt-down
 - Shared Docker test stacks per worktree → per-worktree port + SQLite DB
@@ -91,10 +91,10 @@ Back to [AGENTS.md](../AGENTS.md).
 - Merge queue → optional Merge helper; interview may stop at APPROVED
 - Post-merge validation → main CI check + reproduction passes on main
 - Staging deploy verification → none (no deploy target)
-- Decisions log → STATUS/DECISIONS files or tracker
+- Decisions log → one DECISIONS.md per project folder (ID, problem, options, trade-offs, recommendation, evidence IDs, choice, reason)
 - Discovery research context → generic, legal-tech focus
 - Plan specs for a cheaper model → specs for a no-context Developer
-- Initiative folder location → main checkout projects/ (git-excluded), named <S-id>--wt-<dir>--<branch>
+- Initiative folder location → main checkout projects/<initiative>--<worktree-slug>/ (flat, git-excluded) with a worktree symlink, so the one opened folder shows every project and worktree
 - Memory/instructions single source → AGENTS.md + CLAUDE.md import + Copilot file
 - Timeboxes → explicit per step
 - Validate before fixing → explicit step with ack
@@ -103,13 +103,14 @@ Back to [AGENTS.md](../AGENTS.md).
 - Conflict check → explicit on every PR and after every merge
 - Repo-specific start/run/test commands spread across rules → one PROJECT_SETUP.md to adjust per repo
 - Trackers → one short table per task (full tracker only for full projects)
-- Initiative folder for every project → small-task folder of 4 short files; full folder kept but unused today
+- Initiative folder for every project → 9 required short files + evidence/ in every folder; full-project extras kept but unused today
 - Long write-ups → 2-minute files, written as you go
 - Test plan file with many T-ids → short table of cases + results
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
 - Evidence per test → evidence log for every claim (E-ids, wt.py evidence), cited in every decision and PR
-- Cross-session messaging → LEDGER.md (session ids) + INBOX files
+- Cross-session messaging → agent-control/ledger.md (Master id for routing, Main Session ids) + INBOX files
+- PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check
 
 ## REMOVED
 - Codex as reviewer and its desktop/CLI settings

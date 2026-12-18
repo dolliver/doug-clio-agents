@@ -1,9 +1,22 @@
 #!/usr/bin/env python3
-"""Worktree lease registry. Usage: wt.py up <issue> [slug] [--owner X] [--no-server] | down <issue>|--all [--force] | status [--set <issue> <status>] | project small <issue> <slug> [--owner S2] | project full <slug> [--branch feat/x] | sync-kit <issue>|--all
-| register-session <S-id>|--master [--id <claude-session-id>] [--tab <name>] | inbox <S-id|MASTER> "<msg>" [--from <S-id>]
-| update <issue|S-id> key=value ... (mode, pr, subagents, status, owner)
-| evidence <S-id|slug> "<claim>" [--role R] -- <command...> | evidence <S-id|slug> "<claim>" --note "<link or file:line>" [--role R]"""
-import json, os, signal, socket, subprocess, sys, time, fcntl
+"""Worktree, project, ledger and evidence helper. Run from the main checkout or any worktree.
+Usage:
+  wt.py up <issue> <slug> [--owner S1/Developer1] [--initiative issue-03] [--mode small|full] [--no-server]
+  wt.py down <key>|--all [--force]
+  wt.py status [--set <key> <status>]            reconcile + print agent-control/ledger.md (ports, PIDs, stale)
+  wt.py update <key> field=value ...             mode, pr, subagents, status, owner, next
+  wt.py project <initiative> <worktree-slug> [--mode small|full]   create/repair a project folder (no worktree)
+  wt.py register-session <S-id>|--master [--id <claude-session-id>] [--tab <name>]
+  wt.py inbox <S-id|MASTER> "<msg>" [--from <S-id>]
+  wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high|medium|low]
+                 [--implication T] (-- <command...> | --note "<reference>")
+  wt.py smoke <key> [url-path]                   curl the worktree server, only if its port is uniquely leased
+  wt.py pr-check <key>                           PR body must contain Closes/Refs #<issue> (gh pr view --json body)
+  wt.py sync-kit <key>|--all
+  wt.py migrate [--from <old control dir>]       migrate the old /workspaces/wt/_control layout to the canonical one
+  wt.py check                                    verify the acceptance criteria
+<key> = issue number, initiative id (issue-03), session label (S1-issue-03) or worktree slug."""
+import fcntl, glob, json, os, re, signal, socket, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 # ---- config: agents/PROJECT_SETUP.md `env` block, overridden by environment variables ----
@@ -19,287 +32,448 @@ def _setup():
     return out
 _S = _setup()
 def cfg(k, d): return os.environ.get(k, _S.get(k, d))
-WT_ROOT = cfg("WT_ROOT", "/workspaces/wt")          # worktrees live here: <WT_ROOT>/<issue>
-CONTROL_DIR = cfg("CONTROL_DIR", os.path.join(WT_ROOT, "_control"))  # shared runtime channel: leases, board, sessions
-BASE_PORT = int(cfg("WT_BASE_PORT", "8001"))
-MAX_RUNNING = int(cfg("MAX_RUNNING", "3"))           # cap: running worktree servers
-LEASE_HOURS = float(cfg("LEASE_HOURS", "4"))
+
+def sh(cmd, cwd=None, check=True): return subprocess.run(cmd, shell=True, cwd=cwd, check=check, text=True, capture_output=True)
+def main_root():
+    """The MAIN checkout = first entry of `git worktree list`, also when called from inside a worktree."""
+    r = sh("git worktree list --porcelain", check=False)
+    first = next((l[9:] for l in r.stdout.splitlines() if l.startswith("worktree ")), "")
+    if not first: sys.exit("run inside the repo (main checkout or a worktree)")
+    return first
+
+MAIN = main_root()
+CONTROL_DIR = os.path.join(MAIN, "agent-control")                          # ledger, sessions, machine state
+PROJECTS_DIR = os.path.join(MAIN, "projects")                              # one folder per initiative (canonical artefacts)
+WT_ROOT = cfg("WT_ROOT", os.path.join(os.path.dirname(MAIN), os.path.basename(MAIN) + ".worktrees"))
+REG = os.path.join(CONTROL_DIR, "leases.json"); LEDGER = os.path.join(CONTROL_DIR, "ledger.md"); SESS = os.path.join(CONTROL_DIR, "sessions")
+BASE_PORT = int(cfg("WT_BASE_PORT", "8001")); MAX_RUNNING = int(cfg("MAX_RUNNING", "3")); LEASE_HOURS = float(cfg("LEASE_HOURS", "4"))
+STALE_MIN = int(cfg("STALE_MIN", "10"))
 RUN_CMD = cfg("WT_RUN_CMD", "uvicorn app.main:app --host 127.0.0.1 --port {port}")
 INSTALL_CMD = cfg("WT_INSTALL_CMD", 'python -m venv .venv && . .venv/bin/activate && pip install -q -e ".[dev]"')
-TEST_CMD = cfg("WT_TEST_CMD", "pytest -q")
-BASE_BRANCH = cfg("WT_BASE_BRANCH", "")
-DB_URL = cfg("WT_DATABASE_URL", "sqlite:///{db}")
-REG = os.path.join(CONTROL_DIR, "leases.json")
-def main_root():
-    """The MAIN checkout (first entry of `git worktree list`), even when called from inside a worktree."""
-    r = subprocess.run("git worktree list --porcelain", shell=True, text=True, capture_output=True)
-    first = next((l[9:] for l in r.stdout.splitlines() if l.startswith("worktree ")), "")
-    return first or None
-def projects_dir():
-    """Project/initiative artefacts live in the main checkout: <main>/projects/ (git-excluded, never committed)."""
-    if os.environ.get("PROJECTS_DIR"): return os.environ["PROJECTS_DIR"]
-    root = main_root()
-    if not root: sys.exit("not inside the repo: run from the main checkout or a worktree (or set PROJECTS_DIR)")
-    exclude(root, "projects/")
-    return os.path.join(root, "projects")
-def exclude(root, pattern):
-    p = subprocess.run("git rev-parse --git-common-dir", shell=True, cwd=root, text=True, capture_output=True).stdout.strip()
-    if not p: return
-    f = os.path.join(p if os.path.isabs(p) else os.path.join(root, p), "info", "exclude"); os.makedirs(os.path.dirname(f), exist_ok=True)
-    lines = open(f).read().splitlines() if os.path.exists(f) else []
-    if pattern not in lines: open(f, "a").write(pattern + "\n")
-KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # <repo>/agents
-STATUSES = {"leased", "running", "in review", "merged", "released"}
+TEST_CMD = cfg("WT_TEST_CMD", "pytest -q"); BASE_BRANCH = cfg("WT_BASE_BRANCH", ""); DB_URL = cfg("WT_DATABASE_URL", "sqlite:///{db}")
+STATUSES = {"leased", "running", "in review", "merged", "released", "parked", "CONFLICTED"}
+REQUIRED = ("README.md", "STATUS.md", "SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "TRACKER.md", "EVIDENCE.md", "DECISIONS.md", "REVIEW.md")
+LEDGER_FIELDS = ("Master Orchestrator Session ID", "Main Session ID", "Subagent/agent IDs", "Initiative", "Worktree slug", "Worktree path",
+                 "Issue", "PR", "Branch", "Port", "Status", "Project folder", "Evidence IDs", "Decision IDs", "Last activity", "Next action")
+UNAVAILABLE = "Evidence unavailable — {reason} — {action}"
+E_HEAD = re.compile(r"^## (E\d+)", re.M); D_HEAD = re.compile(r"^## (D-?\d+)", re.M)
 
+def ini_id(issue):
+    n = str(issue).lstrip("#"); return f"issue-{int(n):02d}" if n.isdigit() else f"issue-{n}"
+def norm(key):
+    """3, 03, #3, issue-3 and issue-03 all mean issue-03; S1-issue-3 means S1-issue-03."""
+    k = str(key).lstrip("#")
+    if k.isdigit(): return ini_id(k)
+    m = re.fullmatch(r"((?:S\d+-)?)issue-(\d+)", k)
+    return f"{m.group(1)}{ini_id(m.group(2))}" if m else k
 def now(): return datetime.now(timezone.utc)
 def iso(t): return t.strftime("%Y-%m-%dT%H:%M:%SZ")
-def sh(cmd, cwd=None, check=True): return subprocess.run(cmd, shell=True, cwd=cwd, check=check, text=True, capture_output=True)
 def alive(pid):
     if not pid: return False
     try: os.kill(pid, 0); return True
     except OSError: return False
 def listening(port):
     with socket.socket() as s: return s.connect_ex(("127.0.0.1", port)) == 0
+def stale(ts):
+    try: return (now() - datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() > STALE_MIN * 60
+    except Exception: return False
+def exclude(pattern):
+    p = sh("git rev-parse --git-common-dir", cwd=MAIN).stdout.strip()
+    f = os.path.join(p if os.path.isabs(p) else os.path.join(MAIN, p), "info", "exclude"); os.makedirs(os.path.dirname(f), exist_ok=True)
+    lines = open(f).read().splitlines() if os.path.exists(f) else []
+    if pattern not in lines: open(f, "a").write(pattern + "\n")
+def ensure_layout():
+    for d in (CONTROL_DIR, SESS, PROJECTS_DIR, os.path.join(SESS, "MASTER")): os.makedirs(d, exist_ok=True)
+    for pat in ("projects/", "agent-control/", ".wt/", ".venv/"): exclude(pat)
 
+# ---- registry (machine state) -> ledger.md (human source of truth) ----
 class Registry:
     def __enter__(self):
-        os.makedirs(os.path.join(CONTROL_DIR, "sessions"), exist_ok=True)
+        ensure_layout()
         self.f = open(REG + ".lock", "w"); fcntl.flock(self.f, fcntl.LOCK_EX)
         data = json.load(open(REG)) if os.path.exists(REG) else {}
-        if isinstance(data, list): data = {"leases": data}          # old format
         self.rows = data.get("leases", []); self.master = data.get("master", {}); self.sessions = data.get("sessions", {})
         return self
     def save(self):
         json.dump({"master": self.master, "sessions": self.sessions, "leases": self.rows}, open(REG, "w"), indent=2)
-        write_ledger(self)
+        write_ledger(self); write_session_index(self)
     def __exit__(self, *a): fcntl.flock(self.f, fcntl.LOCK_UN); self.f.close()
     def active(self): return [r for r in self.rows if r["status"] != "released"]
-    def get(self, key):  # issue number or S-id
-        return next((r for r in self.active() if r["issue"] == str(key) or r.get("sid") == key), None)
+    def get(self, key):
+        key = norm(key)
+        return next((r for r in self.active() if key in (r["initiative"], r.get("sid"), r["wt_slug"])), None)
 
-LEDGER = os.path.join(CONTROL_DIR, "LEDGER.md")
-STALE_MIN = int(cfg("STALE_MIN", "10"))
-
-def stale(ts):
-    try: return (now() - datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() > STALE_MIN * 60
-    except Exception: return False
-
+def ids_in(path, pat): return ", ".join(pat.findall(open(path).read())) if os.path.exists(path) else ""
 def write_ledger(reg):
-    """Human-readable LEDGER.md, regenerated from leases.json on every change. The single coordination file."""
-    m = reg.master; L = [f"# LEDGER (generated by agents/scripts/wt.py from leases.json; do not edit by hand)  Updated: {iso(now())}", "",
-         "## Master Orchestrator", "| Claude session id | Tab | Started | Updated | Status |", "|---|---|---|---|---|",
-         f"| {m.get('session_id','-')} | {m.get('tab','-')} | {m.get('started','-')} | {m.get('updated','-')} | "
-         f"{'stale' if m and stale(m.get('updated','')) else m.get('status','not registered')} |", "",
-         "## Initiatives / tasks", "| S-id | Issue | Mode | Branch | Worktree | Port | DB | PID | Main Session id | Owner | Subagents | Status | PR | Lease | Updated |",
-         "|" + "---|" * 15]
+    m = reg.master
+    mid = m.get("session_id") or UNAVAILABLE.format(reason="Master not registered", action="run wt.py register-session --master")
+    L = [f"# Ledger (generated by agents/scripts/wt.py from leases.json; do not hand-edit)  Updated: {iso(now())}", "",
+         "## Master Orchestrator (routing ID for cross-session communication)",
+         "| Master Orchestrator Session ID | Tab | Started | Last activity | Status |", "|---|---|---|---|---|",
+         f"| {mid} | {m.get('tab', '-')} | {m.get('started', '-')} | {m.get('updated', '-')} | {'STALE' if m and stale(m.get('updated', '')) else m.get('status', 'not registered')} |", "",
+         "## Initiatives", "| " + " | ".join(LEDGER_FIELDS[1:]) + " |", "|" + "---|" * (len(LEDGER_FIELDS) - 1)]
     for r in reg.active():
-        se = reg.sessions.get(r.get("sid", ""), {}); upd = max(r.get("updated", r["started"]), se.get("updated", ""))
-        pid = (str(r["pid"]) + ("" if alive(r.get("pid")) else " (dead)")) if r.get("pid") else "-"
+        se = reg.sessions.get(r.get("sid", ""), {}); upd = max(r.get("updated", ""), se.get("updated", ""))
+        proj = os.path.join(PROJECTS_DIR, r["project"])
+        pid = (str(r["pid"]) + ("" if alive(r.get("pid")) else " dead")) if r.get("pid") else "no server"
         st = r["status"] + (" · EXPIRED" if r["expires"] < iso(now()) else "") + (" · STALE" if stale(upd) else "")
-        L.append("| " + " | ".join([r.get("sid", "-"), r["issue"], r.get("mode", "small"), r["branch"], r["path"], str(r["port"]), r["db"], pid,
-                 se.get("session_id", "-"), r["owner"], r.get("subagents", "-") or "-", st, r.get("pr", "-"), f"{r['started']} → {r['expires']}", upd]) + " |")
-    other = [k for k in reg.sessions if not reg.get(k)]
-    if other:
-        L += ["", "## Other registered sessions", "| S-id | Claude session id | Updated |", "|---|---|---|"]
-        L += [f"| {k} | {reg.sessions[k].get('session_id','-')} | {reg.sessions[k].get('updated','-')} |" for k in other]
-    L += ["", "Channels: append to `sessions/<S-id>/INBOX.md` (Master: `sessions/MASTER/INBOX.md`) with `wt.py inbox`; status in `sessions/<S-id>/STATUS.md`."]
+        main_id = se.get("session_id") or UNAVAILABLE.format(reason="Main Session not registered", action=f"run wt.py register-session {r.get('sid')}")
+        L.append("| " + " | ".join([main_id, r.get("subagents") or "none running", f"{r['initiative']} ({r.get('sid')})", r["wt_slug"], r["path"], f"#{r['issue']}", r.get("pr") or "no PR yet", r["branch"],
+                 f"{r['port']} private, pid {pid}", st, os.path.relpath(proj, MAIN) + "/",
+                 ids_in(os.path.join(proj, "EVIDENCE.md"), E_HEAD) or "none yet", ids_in(os.path.join(proj, "DECISIONS.md"), D_HEAD) or "none yet",
+                 upd or "-", r.get("next") or "set with wt.py update <key> next=…"]) + " |")
+    L += ["", "Routing: `wt.py inbox MASTER \"…\"` reaches the Master; `wt.py inbox <S-id> \"…\"` reaches a Main Session. Lease start/expiry: leases.json."]
     open(LEDGER, "w").write("\n".join(L) + "\n")
+def write_session_index(reg):
+    L = ["# Sessions index (generated by wt.py)", "", "| Session label | Claude session ID | Role | Initiative | Folder | Last activity |", "|---|---|---|---|---|---|"]
+    if reg.master: L.append(f"| MASTER | {reg.master.get('session_id', '-')} | Master Orchestrator | all | sessions/MASTER/ | {reg.master.get('updated', '-')} |")
+    for k, v in reg.sessions.items():
+        r = reg.get(k)
+        L.append(f"| {k} | {v.get('session_id', '-')} | Main Session | {r['initiative'] if r else '-'} | sessions/{k}/ | {v.get('updated', '-')} |")
+    open(os.path.join(SESS, "INDEX.md"), "w").write("\n".join(L) + "\n")
 
-def detect_session_id(cwd=None):
-    """Best-effort: newest transcript ~/.claude/projects/<encoded cwd>/<id>.jsonl. Verify with /status."""
-    import re, glob
+# ---- project folders (canonical artefacts in the main checkout) ----
+def project_files(initiative, wt_slug, mode, row, reason):
+    na = lambda what, act: UNAVAILABLE.format(reason=f"{what} {reason}", action=act)
+    br = row["branch"] if row else na("branch:", "run wt.py up")
+    port = row["port"] if row else na("port:", "run wt.py up")
+    sid = row.get("sid") if row else na("session label:", "lease with wt.py up --owner S<n>/Role")
+    iss = f"#{row['issue']}" if row else (f"#{initiative.split('-')[-1].lstrip('0') or '0'}" if initiative.startswith("issue-") else na("issue link:", "add the GitHub issue number"))
+    return {
+        "README.md": f"# {initiative}: {wt_slug}\n\n- Initiative: {initiative}\n- Issue: {iss} (every PR body says `Closes {iss}` or `Refs {iss}`)\n- Mode: {mode}\n- Session label: {sid}\n"
+                     f"- Main Session ID: recorded in ../../agent-control/ledger.md (row {initiative}) by wt.py register-session\n"
+                     f"- Master Orchestrator Session ID: ../../agent-control/ledger.md (Master row)\n- Worktree slug: {wt_slug}\n"
+                     f"- Worktree: ./worktree (symlink, visibility only; artefacts stay here)\n- Branch: {br}\n- Port: {port} (private)\n"
+                     f"- Status: STATUS.md\n- Evidence: EVIDENCE.md + evidence/ · Decisions: DECISIONS.md · Tracker: TRACKER.md\n",
+        "STATUS.md": f"# Status: {initiative} ({iss})\n\n- Issue: {iss} · PR: none yet (record it with wt.py update {initiative} pr=URL)\n- Last update: {iso(now())}\n- Phase: leased\n- Done: worktree and project folder created\n"
+                     f"- In progress: {na('validation', 'Tester reproduces the issue and logs it with wt.py evidence')}\n- Pending on Doug: none yet\n- Next action: validate the issue\n",
+        "SUMMARY.md": f"# Summary: {initiative} ({iss})\n\n- Issue: {iss}\n- Problem: {na('problem statement', 'Researcher reads the issue')}\n"
+                      f"- Evidence: {na('reproduction', 'log with wt.py evidence')}\n- Impact: {na('impact', 'size it after reproduction')}\n"
+                      f"- Decision: {na('decision', 'record in DECISIONS.md')}\n- Fix / PR: {na('fix', 'after the ack')}\n",
+        "FINDINGS.md": f"# Findings: {initiative}\n\n| # | Finding | Evidence IDs | Verified |\n|---|---|---|---|\n| F0 | {na('findings', 'Researcher/Tester append rows with E-ids')} | none | no |\n",
+        "TEST_PLAN.md": f"# Test plan: {initiative}\n\n| T | Case | Command | Before (E-id) | After (E-id) |\n|---|---|---|---|---|\n"
+                        f"| T0 | {na('test cases', 'Tester adds the reproducing test as T1')} | - | - | - |\n",
+        "TRACKER.md": f"# Tracker: {initiative}\n\n| When | What | Who | Evidence IDs | Status |\n|---|---|---|---|---|\n| {iso(now())} | project folder created | wt.py | none | done |\n",
+        "EVIDENCE.md": f"# Evidence: {initiative}\n\nAppend-only, written by `wt.py evidence` (fields: Evidence ID, timestamp, source, command/test, output excerpt, observation, confidence, implication). Raw outputs in evidence/.\n\n",
+        "DECISIONS.md": f"# Decisions: {initiative}\n\nFields per decision: Decision ID · Problem · Options · Trade-offs · Recommendation · Evidence IDs · User choice · Reason.\n\n"
+                        f"No decisions yet: {na('decisions', 'add D-1 when Doug must choose')}\n",
+        "REVIEW.md": f"# Review: {initiative}\n\n| Round | Head | Verdict | Findings (E-ids) | Resolution (E-ids) |\n|---|---|---|---|---|\n"
+                     f"| 0 | - | {na('review', 'Reviewer runs after the PR opens')} | - | - |\n",
+    }
+FULL_EXTRA = ("00_HANDOFF.md", "01_DISCOVERY.md", "03_SOURCES.md", "04_PLAN.md")
+
+def index_add(initiative, folder, mode, status):
+    p = os.path.join(PROJECTS_DIR, "INDEX.md")
+    with open(p, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); txt = f.read()
+        if not txt: f.write("# Projects index (Master keeps it; git-excluded)\n\nLedger: [../agent-control/ledger.md](../agent-control/ledger.md)\n\n| Initiative | Mode | Folder | Status |\n|---|---|---|---|\n")
+        if f"]({folder}/README.md)" not in txt: f.write(f"| {initiative} | {mode} | [{folder}/]({folder}/README.md) | {status} |\n")
+        fcntl.flock(f, fcntl.LOCK_UN)
+
+def make_project(initiative, wt_slug, mode="small", row=None, reason="not started yet"):
+    ensure_layout(); folder = f"{initiative}--{wt_slug}"; d = os.path.join(PROJECTS_DIR, folder)
+    os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
+    for name, txt in project_files(initiative, wt_slug, mode, row, reason).items():
+        p = os.path.join(d, name)
+        old = open(p).read() if os.path.exists(p) else ""
+        if not old.strip(): open(p, "w").write(txt)
+        elif not [l for l in old.splitlines() if l.strip() and not l.startswith("#")]:   # headings only
+            open(p, "a").write("\n" + UNAVAILABLE.format(reason=f"{name} had headings only", action="fill it from the PR and evidence/") + "\n")
+    if mode == "full":
+        for name in FULL_EXTRA:
+            p = os.path.join(d, name)
+            if not os.path.exists(p): open(p, "w").write(f"# {name[:-3]}: {initiative}\n\n{UNAVAILABLE.format(reason='full-project phase not started', action='fill during that phase')}\n")
+    if row:
+        link = os.path.join(d, "worktree")
+        if os.path.islink(link) and os.readlink(link) != row["path"]: os.remove(link)
+        if not os.path.lexists(link): os.symlink(row["path"], link)
+    index_add(initiative, folder, mode, row["status"] if row else "no worktree")
+    return d
+
+def task_dir(key):
+    key = norm(key)
+    with Registry() as reg: r = reg.get(key)
+    if r: return os.path.join(PROJECTS_DIR, r["project"])
+    hits = sorted(x for x in os.listdir(PROJECTS_DIR) if os.path.isdir(os.path.join(PROJECTS_DIR, x)) and x.split("--")[0] == key) if os.path.isdir(PROJECTS_DIR) else []
+    if hits: return os.path.join(PROJECTS_DIR, hits[0])
+    sys.exit(f"no project folder for {key}; run wt.py up or wt.py project")
+
+# ---- evidence ----
+_SECRET = re.compile(r"(?i)((?:[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*)(\S+)|(bearer\s+)(\S+)|((?:password|token|secret)\"?\s*[:=]\s*\"?)([^\"\s,]+)")
+def redact(t): return _SECRET.sub(lambda m: (m.group(1) or m.group(3) or m.group(5)) + "[REDACTED]", t)
+
+def evidence(key, claim, cmd, note, role, source, observation, confidence, implication):
+    d = task_dir(key); log = os.path.join(d, "EVIDENCE.md"); os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
+    sha = sh("git rev-parse --short HEAD", check=False).stdout.strip() or "n/a"; br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"
+    miss = lambda what: UNAVAILABLE.format(reason=f"{what} not given", action=f"re-log with --{what}")
+    with open(log, "a+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX); fh.seek(0)
+        eid = "E" + str(len(E_HEAD.findall(fh.read())) + 1)
+        if note is not None: cmd_txt, excerpt, result = "none (reference)", redact(note), "reference"
+        else:
+            r = subprocess.run(cmd, shell=True, text=True, capture_output=True); out = redact(r.stdout + r.stderr)
+            slug = re.sub(r"[^a-z0-9]+", "-", claim.lower())[:40].strip("-") or "out"; f = os.path.join(d, "evidence", f"{eid}-{slug}.txt")
+            open(f, "w").write(f"$ {redact(cmd)}\n# {br}@{sha} exit={r.returncode}\n{out}")
+            cmd_txt = f"`{redact(cmd)}`"; excerpt = "\n".join(out.strip().splitlines()[-8:])
+            result = f"exit {r.returncode} ({'PASS' if r.returncode == 0 else 'FAIL'}); raw output: evidence/{os.path.basename(f)}"
+        fh.write("\n".join([f"## {eid}", f"- Timestamp: {iso(now())} · Role: {role} · Ran on: {br}@{sha}", f"- Claim: {redact(claim)}",
+                            f"- Source: {source or miss('source')}", f"- Command/test: {cmd_txt}", f"- Result: {result}",
+                            "- Output excerpt:", "```", excerpt or "(empty)", "```", f"- Observation: {redact(observation or claim)}",
+                            f"- Confidence: {confidence or miss('confidence')}", f"- Implication: {implication or miss('implication')}", "", ""]))
+        fcntl.flock(fh, fcntl.LOCK_UN)
+    touch(key); print(eid)
+
+# ---- sessions, inbox, update ----
+def detect_session_id():
     files = []
-    for c in {cwd or os.environ.get("PWD", ""), os.getcwd(), os.path.realpath(os.getcwd())} - {""}:
+    for c in {os.environ.get("PWD", ""), os.getcwd(), os.path.realpath(os.getcwd())} - {""}:
         files += glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), re.sub(r"[^A-Za-z0-9]", "-", c), "*.jsonl"))
     files.sort(key=os.path.getmtime)
     return os.path.basename(files[-1])[:-6] if files else None
-
-def register_session(sid, master, sid_id, tab):
+def register_session(label, master, sid_id, tab):
+    label = norm(label)
     sid_id = sid_id or detect_session_id()
-    if not sid_id: sys.exit("could not detect the Claude session id; run /status and pass --id <id>")
+    if not sid_id: sys.exit("could not detect the Claude session id (best-effort); run /status and pass --id <id>")
     with Registry() as reg:
         if master: reg.master.update(session_id=sid_id, tab=tab or "MASTER", started=reg.master.get("started", iso(now())), updated=iso(now()), status="active")
-        else:
-            e = reg.sessions.setdefault(sid, {"started": iso(now())}); e.update(session_id=sid_id, tab=tab or sid, updated=iso(now()))
+        else: e = reg.sessions.setdefault(label, {"started": iso(now())}); e.update(session_id=sid_id, tab=tab or label, updated=iso(now()))
         reg.save()
-    os.makedirs(os.path.join(CONTROL_DIR, "sessions", "MASTER" if master else sid), exist_ok=True)
-    print(f"registered {'MASTER' if master else sid}: {sid_id} (best-effort detection; check with /status)")
-
+    os.makedirs(os.path.join(SESS, "MASTER" if master else label), exist_ok=True)
+    print(f"registered {'MASTER' if master else label}: {sid_id} (best-effort; check with /status)")
 def inbox(target, msg, frm):
-    d = os.path.join(CONTROL_DIR, "sessions", target); os.makedirs(d, exist_ok=True); p = os.path.join(d, "INBOX.md")
-    with open(p, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX); f.write(f"- {iso(now())} from {frm}: {msg}\n"); fcntl.flock(f, fcntl.LOCK_UN)
+    target = norm(target); ensure_layout(); d = os.path.join(SESS, target); os.makedirs(d, exist_ok=True); p = os.path.join(d, "INBOX.md")
+    with open(p, "a") as f: fcntl.flock(f, fcntl.LOCK_EX); f.write(f"- {iso(now())} from {frm}: {msg}\n"); fcntl.flock(f, fcntl.LOCK_UN)
     print(f"appended to {p}")
-
-def update(key, pairs):
-    allowed = {"mode", "pr", "subagents", "status", "owner", "sid"}
+def touch(key):
     with Registry() as reg:
-        row = reg.get(key)
-        if not row:
-            if key in reg.sessions or key == "MASTER":
-                e = reg.master if key == "MASTER" else reg.sessions[key]; e["updated"] = iso(now()); reg.save(); return
-            sys.exit(f"no active lease or session for {key}")
+        r = reg.get(key)
+        if r: r["updated"] = iso(now()); reg.save()
+def update(key, pairs):
+    allowed = {"mode", "pr", "subagents", "status", "owner", "next"}
+    with Registry() as reg:
+        r = reg.get(key)
+        if not r:
+            e = reg.master if key == "MASTER" else reg.sessions.get(norm(key))
+            if e is None: sys.exit(f"no active lease or session for {key}")
+            e["updated"] = iso(now()); reg.save(); return
         for kv in pairs:
             k, v = kv.split("=", 1)
-            if k not in allowed: sys.exit(f"key must be one of {sorted(allowed)}")
+            if k not in allowed: sys.exit(f"field must be one of {sorted(allowed)}")
             if k == "status" and v not in STATUSES: sys.exit(f"status must be one of {sorted(STATUSES)}")
-            row[k] = v
-        row["updated"] = iso(now()); row["expires"] = iso(now() + timedelta(hours=LEASE_HOURS)); reg.save()
+            r[k] = v
+        r["updated"] = iso(now()); r["expires"] = iso(now() + timedelta(hours=LEASE_HOURS)); reg.save()
 
-import re as _re
-_SECRET = _re.compile(r"(?i)((?:[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*)(\S+)|(bearer\s+)(\S+)|((?:password|token|secret)\"?\s*[:=]\s*\"?)([^\"\s,]+)")
-def redact(t):
-    return _SECRET.sub(lambda m: (m.group(1) or m.group(3) or m.group(5)) + "[REDACTED]", t)
+# ---- ports ----
+def next_port(reg):
+    used = {r["port"] for r in reg.active()}
+    p = BASE_PORT
+    while p in used or listening(p): p += 1
+    return p
+def reconcile_ports(reg):
+    """Two active leases on one port: the later one becomes CONFLICTED, its server is stopped and it gets a new unique port."""
+    seen = {}
+    for r in sorted(reg.active(), key=lambda x: x["started"]):
+        if r["port"] in seen:
+            stop(r); old = r["port"]; r["port"] = -1; r["port"] = next_port(reg); r["status"] = "CONFLICTED"
+            r["next"] = f"port {old} was also leased by {seen[old]}; reassigned {r['port']}; restart the server, then wt.py update {r['initiative']} status=leased"
+        seen[r["port"]] = r["initiative"]
 
-def task_dir(key):
-    pd = projects_dir()
-    for kind in ("small", "full"):
-        base = os.path.join(pd, kind)
-        if os.path.isdir(base):
-            hits = sorted(x for x in os.listdir(base) if x == key or x.startswith(key + "-") or x.split("--")[0].endswith("-" + key))
-            if hits: return os.path.join(base, hits[0])
-    sys.exit(f"no project folder for {key} under {pd}; run wt-project first")
+# ---- worktree lifecycle ----
+def base_ref():
+    if BASE_BRANCH: return f"origin/{BASE_BRANCH}"
+    return "origin/main" if sh("git rev-parse -q --verify origin/main", cwd=MAIN, check=False).returncode == 0 else "origin/master"
+KIT_FILES = ("AGENTS.md", "CLAUDE.md", "agents", ".github/copilot-instructions.md", ".github/prompts", ".claude/settings.json")
+def tracked(f): return sh(f'git ls-files --error-unmatch "{f}"', cwd=MAIN, check=False).returncode == 0
+def copy_kit(path):
+    for f in KIT_FILES:
+        src, dst = os.path.join(MAIN, f), os.path.join(path, f)
+        if not os.path.exists(src) or tracked(f): continue   # tracked files come with git; never overwrite them
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        sh(f'mkdir -p "{dst}" && cp -R "{src}/." "{dst}/"' if os.path.isdir(src) else f'cp "{src}" "{dst}"')
 
-def evidence(key, claim, cmd, note, role):
-    d = task_dir(key); ev = os.path.join(d, "evidence"); os.makedirs(ev, exist_ok=True); log = os.path.join(d, "EVIDENCE.md")
-    if not os.path.exists(log): open(log, "w").write(f"# Evidence: {os.path.basename(d)}\n\n")
-    n = len(_re.findall(r"^## E\d+", open(log).read(), _re.M)) + 1; eid = f"E{n}"
-    sha = sh("git rev-parse --short HEAD", check=False).stdout.strip() or "n/a"
-    br = sh("git rev-parse --abbrev-ref HEAD", check=False).stdout.strip() or "n/a"
-    entry = [f"## {eid} · {iso(now())} · {role} · {br}@{sha}", f"**Claim:** {redact(claim)}"]
-    if note is not None:
-        entry += [f"**Reference:** {redact(note)}", "**Result:** note (not a command)"]
-    else:
-        r = subprocess.run(cmd, shell=True, text=True, capture_output=True)
-        out = redact(r.stdout + r.stderr); slug = _re.sub(r"[^a-z0-9]+", "-", claim.lower())[:40].strip("-") or "out"
-        f = os.path.join(ev, f"{eid}-{slug}.txt"); open(f, "w").write(f"$ {redact(cmd)}\n# {br}@{sha} exit={r.returncode}\n{out}")
-        tail = "\n".join(out.strip().splitlines()[-8:])
-        entry += [f"**Command:** `{redact(cmd)}`", f"**Result:** exit {r.returncode} ({'PASS' if r.returncode == 0 else 'FAIL'})",
-                  f"**Output (last lines; full: evidence/{os.path.basename(f)}):**", "```", tail, "```"]
-    with open(log, "a") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX); fh.write("\n".join(entry) + "\n\n"); fcntl.flock(fh, fcntl.LOCK_UN)
-    print(eid)
-
-def repo_root(): return sh("git rev-parse --show-toplevel").stdout.strip()
-
-def up(issue, slug, owner, server):
+def up(issue, slug, owner, initiative, mode, server):
+    issue = str(int(issue.lstrip("#"))) if issue.lstrip("#").isdigit() else issue
+    initiative = norm(initiative) if initiative else ini_id(issue); wt_slug = f"{initiative}-{slug}"
+    pre = owner.split("/")[0] if owner.startswith("S") else "S0"
     with Registry() as reg:
-        if reg.get(issue): sys.exit(f"issue {issue} already leased; see wt-status")
-        if server and sum(1 for r in reg.active() if alive(r.get("pid"))) >= MAX_RUNNING:
-            sys.exit(f"cap reached: {MAX_RUNNING} running servers. wt-down one first.")
-        used = {r["port"] for r in reg.active()}
-        port = BASE_PORT
-        while port in used or listening(port): port += 1
-        path = os.path.join(WT_ROOT, str(issue)); branch = f"fix/{issue}-{slug}"
-        row = dict(issue=str(issue), branch=branch, path=path, port=port, db=os.path.join(path, ".wt", "dev.db"),
-                   pid=None, owner=owner, sid="", mode="small", subagents="", pr="", updated=iso(now()), status="leased", started=iso(now()), expires=iso(now() + timedelta(hours=LEASE_HOURS)))
+        if reg.get(initiative): sys.exit(f"{initiative} already leased; see wt.py status")
+        if server and sum(1 for r in reg.active() if alive(r.get("pid"))) >= MAX_RUNNING: sys.exit(f"cap reached: {MAX_RUNNING} running servers; wt.py down one first")
+        path = os.path.join(WT_ROOT, wt_slug)
+        row = dict(issue=str(issue), initiative=initiative, wt_slug=wt_slug, sid=f"{pre}-{initiative}", branch=f"fix/{issue}-{slug}", path=path,
+                   port=next_port(reg), db=os.path.join(path, ".wt", "dev.db"), pid=None, owner=owner, mode=mode, subagents="", pr="", next="validate the issue",
+                   project=f"{initiative}--{wt_slug}", status="leased", started=iso(now()), updated=iso(now()), expires=iso(now() + timedelta(hours=LEASE_HOURS)))
         reg.rows.append(row); reg.save()
-    root = repo_root()
-    sh("git fetch -q origin", cwd=root)
-    base = f"origin/{BASE_BRANCH}" if BASE_BRANCH else ("origin/main" if sh("git rev-parse -q --verify origin/main", cwd=root, check=False).returncode == 0 else "origin/master")
-    sh(f"git worktree add -q {path} -b {branch} {base}", cwd=root)
+    os.makedirs(WT_ROOT, exist_ok=True)
+    sh("git fetch -q origin", cwd=MAIN); sh(f'git worktree add -q "{path}" -b {row["branch"]} {base_ref()}', cwd=MAIN)
     os.makedirs(os.path.join(path, ".wt"), exist_ok=True)
-    for pat in (".wt/", ".venv/", "projects/"): exclude(root, pat)
-    # git-ignored/excluded files are not in a new worktree: copy env and the agent kit (kit stays hidden via info/exclude)
-    if os.path.exists(os.path.join(root, ".env")): sh(f'cp "{root}/.env" "{path}/.env"')
-    copy_kit(root, path)
+    if os.path.exists(os.path.join(MAIN, ".env")): sh(f'cp "{MAIN}/.env" "{path}/.env"')
+    copy_kit(path)
     print("installing deps ..."); r = sh(INSTALL_CMD, cwd=path, check=False)
-    if r.returncode: print("install failed; see output:\n" + r.stderr[-2000:])
-    else: print(f"baseline tests ({TEST_CMD}) ..."); t = sh("[ -f .venv/bin/activate ] && . .venv/bin/activate; " + TEST_CMD, cwd=path, check=False); open(os.path.join(path, ".wt", "baseline.txt"), "w").write(t.stdout[-5000:] + t.stderr[-2000:]); print("baseline: " + (t.stdout.strip().splitlines() or ["(no output)"])[-1])
-    if server: start(issue)
-    project_small(issue, slug, owner)
+    if r.returncode: print("install failed:\n" + r.stderr[-2000:])
+    else:
+        t = sh("[ -f .venv/bin/activate ] && . .venv/bin/activate; " + TEST_CMD, cwd=path, check=False)
+        open(os.path.join(path, ".wt", "baseline.txt"), "w").write(t.stdout[-5000:] + t.stderr[-2000:])
+        print("baseline: " + (t.stdout.strip().splitlines() or ["(no output)"])[-1])
+    d = make_project(initiative, wt_slug, mode, row); print(f"project folder: {d}")
+    if server: start(initiative)
     status()
 
-KIT_FILES = ("AGENTS.md", "CLAUDE.md", "agents", ".github/copilot-instructions.md", ".github/prompts", ".claude/settings.json")
-def tracked(root, f): return sh(f'git ls-files --error-unmatch "{f}"', cwd=root, check=False).returncode == 0
-def copy_kit(root, path):
-    for f in KIT_FILES:
-        src, dst = os.path.join(root, f), os.path.join(path, f)
-        if not os.path.exists(src) or tracked(root, f): continue   # tracked files come with git; never overwrite them
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if os.path.isdir(src): sh(f'mkdir -p "{dst}" && cp -R "{src}/." "{dst}/"')
-        else: sh(f'cp "{src}" "{dst}"')
-
-def sync_kit(issue):
-    root = repo_root()
-    with Registry() as reg: rows = reg.active() if issue == "--all" else [reg.get(issue)]
-    for r in filter(None, rows):
-        if os.path.isdir(r["path"]): copy_kit(root, r["path"]); print(f"{r['issue']}: kit synced -> tell that session to re-read AGENTS.md and the changed file")
-
-def index_line(line):
-    pd = projects_dir(); os.makedirs(pd, exist_ok=True); p = os.path.join(pd, "INDEX.md")
-    if not os.path.exists(p): open(p, "w").write(f"# Projects index (Master keeps it; git-excluded)\n\nLEDGER: {LEDGER}\n\n| Item | Kind | Folder | LEDGER row | Status |\n|---|---|---|---|---|\n")
-    open(p, "a").write(line + "\n")
-
-def project_small(issue, slug, owner):
-    pre = (owner.split("/")[0] + "-") if owner.startswith("S") else ""
-    sid = f"{pre}issue-{issue}-{slug}"
+def start(key):
     with Registry() as reg:
-        row = reg.get(issue)
-        if row and not row.get("sid"): row["sid"] = sid; reg.save()
-        sess = reg.sessions.get(sid, {}).get("session_id", "-"); master = reg.master.get("session_id", "-")
-    wt = os.path.basename(row["path"]) if row else str(issue); branch = row["branch"] if row else f"fix/{issue}-{slug}"
-    name = f"{sid}--wt-{wt}--{branch.replace('/', '-')}"
-    d = os.path.join(projects_dir(), "small", name)
-    if os.path.exists(d): return d
-    os.makedirs(d); tpl = os.path.join(KIT, "templates", "small-task")
-    os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
-    for f in ("SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "REVIEW.md", "EVIDENCE.md"):
-        src = os.path.join(tpl, f)
-        txt = open(src).read().replace("<S-id>", sid) if os.path.exists(src) else f"# {f}\n"
-        if f == "SUMMARY.md":
-            txt = (f"S-id: {sid} · Issue: #{issue} · Worktree: {row['path'] if row else '-'} · Branch: {branch} · "
-                   f"Port: {row['port'] if row else '-'} · Main Session id: {sess} · Master id: {master} · PR: - · LEDGER: {LEDGER}\n\n") + txt
-        open(os.path.join(d, f), "w").write(txt)
-    index_line(f"| {sid} | small | [small/{name}/](small/{name}/SUMMARY.md) | LEDGER row `{sid}` | validating |"); print(f"project folder: {d}"); return d
-
-def project_full(slug, branch=None):
-    branch = branch or f"feat/{slug}"
-    name = datetime.now().strftime("%Y-%m-%d") + "-" + slug + "--" + branch.replace("/", "-"); d = os.path.join(projects_dir(), "full", name)
-    for sub in ("specs", "research", "tests/runs", "review", "_work", "evidence"): os.makedirs(os.path.join(d, sub), exist_ok=True)
-    for f in ("README.md", "00_HANDOFF.md", "01_DISCOVERY.md", "02_DECISIONS.md", "03_SOURCES.md", "04_PLAN.md",
-              "06_DESIGN_CONTRACT.md", "08_TEST_PLAN.md", "09_TRACKER.md", "10_AUDIT.md", "EVIDENCE.md"):
-        p = os.path.join(d, f)
-        if not os.path.exists(p): open(p, "w").write(f"# {f[:-3]}: {slug}\nStatus: not started   Last updated: {iso(now())}\n")
-    index_line(f"| {name} | full | [full/{name}/](full/{name}/README.md) | LEDGER rows for its S-ids | discovery |"); print(f"project folder: {d}")
-
-def start(issue):
-    with Registry() as reg:
-        row = reg.get(issue); path = row["path"]
-        env = dict(os.environ, PORT=str(row["port"]), DATABASE_URL=DB_URL.format(db=row["db"], port=row["port"], path=path))
+        reconcile_ports(reg); r = reg.get(key); path = r["path"]
+        if r["status"] == "CONFLICTED": reg.save(); sys.exit(f"{key}: port conflict; resolve (wt.py update {key} status=leased) before starting")
+        if listening(r["port"]): reg.save(); sys.exit(f"{key}: port {r['port']} is already in use by another process; not starting")
+        env = dict(os.environ, PORT=str(r["port"]), DATABASE_URL=DB_URL.format(db=r["db"], port=r["port"], path=path))
         log = open(os.path.join(path, ".wt", "server.log"), "a")
-        cmd = "[ -f .venv/bin/activate ] && . .venv/bin/activate; exec " + RUN_CMD.format(port=row["port"], db=row["db"], path=path)
-        p = subprocess.Popen(cmd, shell=True, cwd=path, env=env, stdout=log, stderr=log, start_new_session=True)
-        row.update(pid=p.pid, status="running"); reg.save()
-    print(f"server for {issue}: pid {p.pid}, http://127.0.0.1:{row['port']} (log: {path}/.wt/server.log)")
+        p = subprocess.Popen("[ -f .venv/bin/activate ] && . .venv/bin/activate; exec " + RUN_CMD.format(port=r["port"], db=r["db"], path=path),
+                             shell=True, cwd=path, env=env, stdout=log, stderr=log, start_new_session=True)
+        r.update(pid=p.pid, status="running", updated=iso(now())); reg.save()
+    print(f"server for {key}: pid {p.pid}, http://127.0.0.1:{r['port']} (private; log {path}/.wt/server.log)")
 
-def stop(row):
-    if alive(row.get("pid")):
-        try: os.killpg(row["pid"], signal.SIGTERM)
-        except OSError: os.kill(row["pid"], signal.SIGTERM)
-    row["pid"] = None
+def pr_check(key):
+    """Pre-PR/post-create check: the PR body must reference the initiative's issue."""
+    with Registry() as reg: r = reg.get(key)
+    if not r or not r.get("pr"): sys.exit(f"{key}: no PR recorded; wt.py update {key} pr=<url>")
+    b = sh(f'gh pr view "{r["pr"]}" --json body -q .body', cwd=MAIN, check=False)
+    if b.returncode: sys.exit("gh pr view failed: Evidence unavailable — gh not authenticated — run gh auth status")
+    if not re.search(rf"(Closes|Fixes|Resolves|Refs) #{r['issue']}\b", b.stdout, re.I): sys.exit(f"FAIL: PR body lacks 'Closes #{r['issue']}' / 'Refs #{r['issue']}'")
+    print(f"PASS: {r['pr']} links #{r['issue']}")
 
-def down(issue, force):
-    root = repo_root()
+def smoke(key, urlpath):
     with Registry() as reg:
-        rows = reg.active() if issue == "--all" else [reg.get(issue)]
-        for row in filter(None, rows):
-            stop(row)
-            if os.path.isdir(row["path"]):
-                dirty = sh("git status --porcelain", cwd=row["path"], check=False).stdout.strip()
-                unpushed = sh("git log --oneline @{u}..", cwd=row["path"], check=False)
-                if (dirty or unpushed.returncode or unpushed.stdout.strip()) and not force:
-                    print(f"{row['issue']}: server stopped, but uncommitted/unpushed work: kept the worktree (use --force)"); continue
-                sh(f"git worktree remove {'--force ' if force else ''}{row['path']}", cwd=root, check=False)
-            if sh(f"git branch -d {row['branch']}", cwd=root, check=False).returncode == 0: print(f"deleted merged branch {row['branch']}")
-            row["status"] = "released"; print(f"{row['issue']}: released port {row['port']}")
-        reg.save()
-    sh("git worktree prune", cwd=root, check=False)
+        reconcile_ports(reg); reg.save(); r = reg.get(key)
+        same = [x for x in reg.active() if x["port"] == r["port"]]
+        if r["status"] == "CONFLICTED" or len(same) != 1: sys.exit(f"{key}: port {r['port']} is not uniquely leased; no smoke test")
+        if not alive(r.get("pid")): sys.exit(f"{key}: no live server (pid {r.get('pid')}); start it first")
+    out = sh(f'curl -s -o /dev/null -w "%{{http_code}}" "http://127.0.0.1:{r["port"]}{urlpath}"', check=False).stdout
+    print(f"{key} :{r['port']}{urlpath} -> HTTP {out}")
 
-def status(set_issue=None, new=None):
-    if set_issue: update(set_issue, [f"status={new}"])
-    with Registry() as reg: reg.save()   # regenerates LEDGER.md (dead PIDs, expired, stale)
+def stop(r):
+    if alive(r.get("pid")):
+        try: os.killpg(r["pid"], signal.SIGTERM)
+        except OSError: os.kill(r["pid"], signal.SIGTERM)
+    r["pid"] = None
+
+def down(key, force):
+    with Registry() as reg:
+        for r in filter(None, reg.active() if key == "--all" else [reg.get(key)]):
+            stop(r)
+            if os.path.isdir(r["path"]):
+                dirty = sh("git status --porcelain", cwd=r["path"], check=False).stdout.strip()
+                ahead = sh("git log --oneline @{u}..", cwd=r["path"], check=False)
+                if (dirty or ahead.returncode or ahead.stdout.strip()) and not force:
+                    print(f"{r['initiative']}: server stopped; uncommitted/unpushed work, worktree kept (use --force)"); continue
+                sh(f'git worktree remove {"--force " if force else ""}"{r["path"]}"', cwd=MAIN, check=False)
+                if os.path.isdir(r["path"]): print(f"{r['initiative']}: git could not remove {r['path']}; lease kept"); continue
+            link = os.path.join(PROJECTS_DIR, r["project"], "worktree")
+            if os.path.islink(link) and not os.path.exists(link): os.remove(link)
+            st = os.path.join(PROJECTS_DIR, r["project"], "TRACKER.md")
+            if os.path.exists(st): open(st, "a").write(f"| {iso(now())} | worktree removed, lease released (no worktree link any more) | wt.py | none | done |\n")
+            if sh(f"git branch -d {r['branch']}", cwd=MAIN, check=False).returncode == 0: print(f"deleted merged branch {r['branch']}")
+            r["status"] = "released"; r["updated"] = iso(now()); print(f"{r['initiative']}: released port {r['port']} (project folder kept: projects/{r['project']})")
+        reg.save()
+    sh("git worktree prune", cwd=MAIN, check=False)
+
+def status(set_key=None, new=None):
+    if set_key: update(set_key, [f"status={new}"])
+    with Registry() as reg: reconcile_ports(reg); reg.save()
     print(open(LEDGER).read())
+
+def sync_kit(key):
+    with Registry() as reg: rows = reg.active() if key == "--all" else [reg.get(key)]
+    for r in filter(None, rows):
+        if os.path.isdir(r["path"]): copy_kit(r["path"]); print(f"{r['initiative']}: kit synced -> tell that session to re-read AGENTS.md and the changed file")
+
+# ---- migration from the old layout, and the acceptance check ----
+def migrate(old):
+    old = old or "/workspaces/wt/_control"; moved = []   # migration source only
+    with Registry() as reg:
+        if os.path.exists(os.path.join(old, "leases.json")):
+            data = json.load(open(os.path.join(old, "leases.json"))); data = {"leases": data} if isinstance(data, list) else data
+            reg.master = reg.master or data.get("master", {}); short = lambda k: (lambda m: norm(m.group(0)) if m else k)(re.match(r"S\d+-issue-\d+", k))
+            reg.sessions.update({short(k): v for k, v in data.get("sessions", {}).items()})
+            for r in data.get("leases", []):
+                if r.get("status") == "released" or reg.get(r["issue"]): continue
+                ini = ini_id(r["issue"]); base = os.path.basename(r["path"]); tail = re.sub(r"^\d+-", "", r["branch"].split("/")[-1])
+                r["issue"] = ini[6:].lstrip("0") or ini[6:]; slug = base if base.startswith("issue-") else f"{ini}-{tail}"
+                r.update(initiative=ini, wt_slug=slug, project=f"{ini}--{slug}", sid=norm(re.match(r"(?:S\d+-)?issue-\d+", r.get("sid") or "").group(0)) if re.match(r"(?:S\d+-)?issue-\d+", r.get("sid") or "") else f"S0-{ini}", next=r.get("next") or "re-check after migration")
+                r.setdefault("mode", "small"); reg.rows.append(r)
+                moved.append(f"lease {ini}: worktree stays at {r['path']} (move it with `git worktree move` when idle)")
+        reg.save()
+    if os.path.isdir(os.path.join(old, "sessions")):
+        for s in os.listdir(os.path.join(old, "sessions")):
+            m = re.match(r"S\d+-issue-\d+", s); dst = os.path.join(SESS, norm(m.group(0)) if m else s); os.makedirs(dst, exist_ok=True); sh(f'cp -Rn "{os.path.join(old, "sessions", s)}/." "{dst}/"', check=False); moved.append(f"sessions/{s}")
+    if os.path.exists(os.path.join(old, "BOARD.md")): sh(f'cp -n "{old}/BOARD.md" "{CONTROL_DIR}/BOARD.md"', check=False); moved.append("BOARD.md")
+    for base in [os.path.join(old, "projects", k) for k in ("small", "full")] + [os.path.join(PROJECTS_DIR, k) for k in ("small", "full")]:
+        if not os.path.isdir(base): continue
+        for name in os.listdir(base):
+            m = re.search(r"issue-(\d+)", name); ini = ini_id(m.group(1)) if m else name.split("--")[0]
+            with Registry() as reg: r = reg.get(ini)
+            slug = r["wt_slug"] if r else re.sub(r"[^a-z0-9-]+", "-", name.lower())
+            dst = os.path.join(PROJECTS_DIR, f"{ini}--{slug}"); os.makedirs(dst, exist_ok=True)
+            sh(f'cp -Rn "{os.path.join(base, name)}/." "{dst}/"', check=False); moved.append(f"{base}/{name} -> projects/{ini}--{slug}")
+            make_project(ini, slug, "full" if base.endswith("full") else "small", r, reason="missing in the old layout (migrated)")
+        if base.startswith(PROJECTS_DIR): sh(f'rm -r "{base}"', check=False)   # old small/ or full/ subfolder, now flattened
+    with Registry() as reg: rows = reg.active()
+    for r in rows: make_project(r["initiative"], r["wt_slug"], r.get("mode", "small"), r, reason="missing in the old layout (migrated)")
+    idx = os.path.join(PROJECTS_DIR, "INDEX.md")
+    if os.path.exists(idx) and "| Kind |" in open(idx).read(): os.rename(idx, idx + ".old"); rebuild_index()
+    print("migrated:\n  " + ("\n  ".join(moved) or f"nothing found at {old}"))
+    print(f"old control dir left in place for review: {old} (remove it yourself once check passes)")
+    return check()
+
+def rebuild_index():
+    for name in sorted(os.listdir(PROJECTS_DIR)):
+        d = os.path.join(PROJECTS_DIR, name)
+        if os.path.isdir(d) and "--" in name:
+            index_add(name.split("--")[0], name, "full" if os.path.exists(os.path.join(d, "01_DISCOVERY.md")) else "small", "see STATUS.md")
+
+PLACEHOLDER = re.compile(r"<[A-Za-z][A-Za-z0-9 _/.-]{0,30}>")
+def check():
+    ok = True
+    def res(name, good, detail=""):
+        nonlocal ok; ok = ok and good; print(f"[{'PASS' if good else 'FAIL'}] {name}" + (f": {detail}" if detail and not good else ""))
+    folders = sorted(x for x in os.listdir(PROJECTS_DIR) if os.path.isdir(os.path.join(PROJECTS_DIR, x))) if os.path.isdir(PROJECTS_DIR) else []
+    ip = os.path.join(PROJECTS_DIR, "INDEX.md"); idx = open(ip).read() if os.path.exists(ip) else ""
+    with Registry() as reg: rows = reg.active()
+    missing_idx = [f for f in folders if f"]({f}/README.md)" not in idx] + [r["project"] for r in rows if f"]({r['project']}/README.md)" not in idx]
+    res("INDEX lists every initiative", not missing_idx, ", ".join(sorted(set(missing_idx))))
+    res("flat layout (no small/ or full/)", not any(f in ("small", "full") for f in folders))
+    miss, links, live = [], [], {r["project"] for r in rows}
+    for f in folders:
+        d = os.path.join(PROJECTS_DIR, f); miss += [f"{f}/{x}" for x in REQUIRED if not os.path.exists(os.path.join(d, x))]
+        if not os.path.isdir(os.path.join(d, "evidence")): miss.append(f"{f}/evidence/")
+        lk = os.path.join(d, "worktree")
+        if (f in live or os.path.lexists(lk)) and not (os.path.islink(lk) and os.path.isdir(lk)): links.append(f)
+    res("every folder has all required files + evidence/", not miss, ", ".join(miss[:8]))
+    res("every leased folder has a resolving worktree symlink (released ones have none)", not links, ", ".join(links))
+    bad = []
+    for f in folders:
+        for x in REQUIRED:
+            p = os.path.join(PROJECTS_DIR, f, x)
+            if not os.path.exists(p): continue
+            body = re.sub(r"```.*?```", "", open(p).read(), flags=re.S)
+            if "Pending registration" in body or PLACEHOLDER.search(body) or not [l for l in body.splitlines() if l.strip() and not l.startswith("#")]: bad.append(f"{f}/{x}")
+    res("no placeholder-only files", not bad, ", ".join(bad[:8]))
+    art = [r["path"] for r in rows if any(os.path.exists(os.path.join(r["path"], x)) for x in ("projects", "agent-control", "EVIDENCE.md", "STATUS.md"))]
+    res("no artefacts inside worktrees", not art, ", ".join(art))
+    led = open(LEDGER).read() if os.path.exists(LEDGER) else ""
+    res("ledger has the required fields", all(x in led for x in LEDGER_FIELDS), ", ".join(x for x in LEDGER_FIELDS if x not in led))
+    hits = []
+    for base in [os.path.join(MAIN, "AGENTS.md"), os.path.join(MAIN, "README.md"), os.path.join(MAIN, "agents"), os.path.join(MAIN, ".github"), CONTROL_DIR, PROJECTS_DIR]:
+        for p in ([base] if os.path.isfile(base) else glob.glob(os.path.join(base, "**", "*.md"), recursive=True)):
+            for i, l in enumerate(open(p, errors="ignore"), 1):
+                if "/workspaces/wt/_control" in l and "igrat" not in l: hits.append(f"{os.path.relpath(p, MAIN)}:{i}")
+    unlinked = []
+    for r in rows:
+        if not r.get("pr"): continue
+        g = sh(f'gh pr view "{r["pr"]}" --json closingIssuesReferences,body', cwd=MAIN, check=False)
+        if g.returncode: unlinked.append(f"{r['pr']} (gh failed: evidence unavailable, re-run with gh auth)"); continue
+        j = json.loads(g.stdout); nums = {str(x.get("number")) for x in j.get("closingIssuesReferences", [])}
+        if r["issue"] not in nums and not re.search(rf"#{r['issue']}\b", j.get("body", "")): unlinked.append(f"{r['pr']} -> #{r['issue']}")
+    res("every PR in the ledger links its issue", not unlinked, ", ".join(unlinked))
+    res("no active /workspaces/wt/_control path", not hits, ", ".join(hits[:8]))
+    print("ACCEPTANCE: " + ("PASS" if ok else "FAIL")); return ok
 
 if __name__ == "__main__":
     a = sys.argv[1:]
@@ -307,41 +481,51 @@ if __name__ == "__main__":
     def opt(name, default=None):
         if name in a: i = a.index(name); v = a[i + 1]; del a[i:i + 2]; return v
         return default
+    def flag(name):
+        if name in a: a.remove(name); return True
+        return False
     cmd = a.pop(0)
-    if cmd == "up":
-        owner = opt("--owner", "unassigned"); server = "--no-server" not in a; a = [x for x in a if x != "--no-server"]
-        if not a: sys.exit(__doc__)
-        up(a[0], a[1] if len(a) > 1 else "task", owner, server)
+    if cmd == "evidence":
+        command = None
+        if "--" in a: i = a.index("--"); command = " ".join(a[i + 1:]); del a[i:]
+        kw = dict(role=opt("--role", os.environ.get("WT_ROLE", "unknown")), note=opt("--note"), source=opt("--source"),
+                  observation=opt("--observation"), confidence=opt("--confidence"), implication=opt("--implication"))
+        if len(a) < 2 or (command is None and kw["note"] is None): sys.exit(__doc__)
+        evidence(a[0], " ".join(a[1:]), command, **kw)
+    elif cmd == "up":
+        owner = opt("--owner", "unassigned"); ini = opt("--initiative"); mode = opt("--mode", "small"); server = not flag("--no-server")
+        if len(a) < 2: sys.exit(__doc__)
+        up(a[0], a[1], owner, ini, mode, server)
     elif cmd == "down":
-        force = "--force" in a; a = [x for x in a if x != "--force"]
+        force = flag("--force")
         if not a: sys.exit(__doc__)
         down(a[0], force)
+    elif cmd == "status":
+        s = opt("--set"); status(s, " ".join(a) if s else None)
+    elif cmd == "update":
+        if len(a) < 2: sys.exit(__doc__)
+        update(a[0], a[1:])
     elif cmd == "project":
-        owner = opt("--owner", "")
-        if len(a) >= 3 and a[0] == "small": project_small(a[1], a[2], owner)
-        elif len(a) >= 2 and a[0] == "full": project_full(a[1], opt("--branch"))
-        else: sys.exit(__doc__)
+        mode = opt("--mode", "small")
+        if len(a) < 2: sys.exit(__doc__)
+        print(make_project(a[0], a[1], mode, None, reason="no worktree leased yet"))
     elif cmd == "register-session":
-        master = "--master" in a; a = [x for x in a if x != "--master"]; sid_id = opt("--id"); tab = opt("--tab")
+        master = flag("--master"); sid_id = opt("--id"); tab = opt("--tab")
         if not master and not a: sys.exit(__doc__)
         register_session(a[0] if a else "MASTER", master, sid_id, tab)
     elif cmd == "inbox":
         frm = opt("--from", os.environ.get("WT_SESSION", "unknown"))
         if len(a) < 2: sys.exit(__doc__)
         inbox(a[0], " ".join(a[1:]), frm)
-    elif cmd == "update":
-        if len(a) < 2: sys.exit(__doc__)
-        update(a[0], a[1:])
-    elif cmd == "evidence":
-        command = None
-        if "--" in a: i = a.index("--"); command = " ".join(a[i + 1:]); del a[i:]
-        role = opt("--role", os.environ.get("WT_ROLE", "unknown")); note = opt("--note")
-        if len(a) < 2 or (command is None and note is None): sys.exit(__doc__)
-        evidence(a[0], " ".join(a[1:]), command, note, role)
+    elif cmd == "smoke":
+        if not a: sys.exit(__doc__)
+        smoke(a[0], a[1] if len(a) > 1 else "/")
+    elif cmd == "pr-check":
+        if not a: sys.exit(__doc__)
+        pr_check(a[0])
     elif cmd == "sync-kit":
         if not a: sys.exit(__doc__)
         sync_kit(a[0])
-    elif cmd == "status":
-        s = opt("--set")
-        status(s, " ".join(a) if s else None)
+    elif cmd == "migrate": sys.exit(0 if migrate(opt("--from")) else 1)
+    elif cmd == "check": sys.exit(0 if check() else 1)
     else: sys.exit(__doc__)

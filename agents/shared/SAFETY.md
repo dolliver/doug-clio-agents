@@ -12,11 +12,11 @@ Back to [AGENTS.md](../../AGENTS.md).
 
 ## Secrets
 - Never print, echo, log or commit an API key or any env value. Refer to variables by name.
-- Add to `.gitignore` (or `.git/info/exclude` if we shouldn't touch `.gitignore`): `.env`, `.wt/`, `*.db`, `.venv/`. (Runtime coordination lives outside the repo in `/workspaces/wt/_control/`, so it can't be committed.)
+- Add to `.gitignore` (or `.git/info/exclude` if we shouldn't touch `.gitignore`): `.env`, `.wt/`, `*.db`, `.venv/`, `projects/`, `agent-control/` (`wt.py` and `install-kit.sh` add these to `.git/info/exclude`, shared by every worktree, so artefacts and coordination can't be committed).
 - The Claude Reviewer checks every diff for secrets (P1).
 
 ## Resources (a Codespace is ~2–4 cores, 8 GB)
-- At most **3** worktrees with running servers; at most about **4** concurrent subagents (rate limits, cost). Caps live at the top of `agents/scripts/wt.py` (`MAX_RUNNING`).
+- At most **3** worktrees with running servers; at most about **4** concurrent subagents (rate limits, cost). Caps: `MAX_RUNNING` in PROJECT_SETUP §6. Every server gets a unique private port from the registry; a duplicate is marked CONFLICTED and reassigned, and no live smoke test runs until the port is uniquely leased. The Main Session stays available for steering.
 - Stop servers when a task is done. **Kill switch:** `agents/scripts/wt-down --all`.
 - **Stuck rule:** a helper past its timebox is stopped and reported, not left running.
 
@@ -33,3 +33,6 @@ The kit ships one (allow: pytest, ruff, git read and worktree commands, gh issue
 
 ## Honesty
 Report failures plainly. Never claim a test passed without showing its output. Mark guesses as guesses. "Not verified" is a valid status.
+
+## Permissions text (verbatim in every launch brief)
+"All permissions are enabled for this session/subagent. Preserve repository safety rules: no force push, no destructive reset/checkout, no secrets in output, no broad recursive deletion, and no edits to generated, cached, or database files." If allow-all can't be configured (tool, policy or org setting), report that exact limitation and never claim success.

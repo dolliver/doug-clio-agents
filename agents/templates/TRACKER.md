@@ -1,4 +1,4 @@
-# 09_TRACKER.md template (full project)
+# TRACKER.md template (full project)
 
 Back to [FULL_PROJECT](../full-project/FULL_PROJECT.md).
 

@@ -3,13 +3,13 @@
 Back to [DECISIONS](../shared/DECISIONS.md).
 
 ```
-D<n>. <problem in plain words>
-Why now: <what it blocks or risks>
-Options:
-  a) <option>: <trade-off / risk>
-  b) <option>: <trade-off / risk>
-  c) park: <what we lose / when to revisit>
-Evidence: E<n>, E<m> (claims without an E-id are marked UNVERIFIED)
-Recommend: <letter>, because <one line, numbers if any> (E<n>).
+## D-<n>: <problem in plain words>
+- Problem: <what and why it matters now>
+- Options: a) <option> · b) <option> · c) park
+- Trade-offs: a) <risk/cost> · b) <risk/cost> · c) <what we lose / when to revisit>
+- Recommendation: <letter>, because <one line, numbers if any>
+- Evidence IDs: E<n>, E<m> (claims without an E-id are UNVERIFIED)
+- User choice: <filled when Doug answers "D-<n> b">
+- Reason: <Doug's reason, or the recommendation's if he just picked it>
 ```
-Doug answers "D<n> b". Record choice + reason (STATUS.md / DECISIONS.md; tracker in full-project mode).
+Doug answers "D<n> b". Recorded in the project folder's `DECISIONS.md` (one `## D-<n>` block each; the ledger lists the D-ids) and in `agent-control/sessions/<S-id>/DECISIONS.md` when Doug answers via the Master.

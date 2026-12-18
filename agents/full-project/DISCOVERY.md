@@ -21,7 +21,7 @@ Create the initiative folder with README, 01, 02, 03 ([FULL_PROJECT](FULL_PROJEC
 - Track every source as `S-01…`.
 
 ## 5. Write it down (as you go)
-`01_DISCOVERY.md` (problem, users, use cases, must/should/could, scope in/out, findings, options) · `02_DECISIONS.md` · `03_SOURCES.md` · `research/<topic>.md`. A finding that exists only in chat counts as lost.
+`01_DISCOVERY.md` (problem, users, use cases, must/should/could, scope in/out, findings, options) · `DECISIONS.md` (the one decision log) · `03_SOURCES.md` · `research/<topic>.md`. A finding that exists only in chat counts as lost.
 
 ## 6. Decisions
 Guide Doug through every major decision in the **full D-xx form** ([DECISIONS](../shared/DECISIONS.md)). Always record his choice and reason; keep unsettled ones visible in README and on Pending.

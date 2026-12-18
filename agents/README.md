@@ -42,13 +42,13 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/REVIEW_LOOP.md               Developer ↔ fresh Reviewer rounds
   agents/shared/ROLES.md                     Claude roles and what each never does
   agents/shared/SAFETY.md                    pre-flight, git, secrets, caps, ports, honesty
-  agents/shared/SESSIONS.md                  3 tiers; _control/ channel; starting sessions
+  agents/shared/SESSIONS.md                  3 tiers; agent-control/ channel; starting sessions
   agents/shared/TOOL_MODES.md                Claude CLI vs Copilot + mapping table
   agents/shared/VALIDATE_FIRST.md            reproduce, impact, perspective, ack
   agents/shared/WORKTREES.md                 latest main, worktrees, ports, DBs, lease registry
   agents/small-task/QUICK_RUN_SHEET.md       one-screen run sheet + minimal checklist
   agents/small-task/SMALL_TASK.md            the default mode: what's skipped, what never is
-  agents/scripts/wt-project                  create small-task / full-project artefact folders
+  agents/scripts/wt-project                  create/repair a project folder `<initiative>--<slug>` (wt-up does it)
   agents/templates/FULL_PROJECT_SKELETON.md  full-project folder skeleton
   agents/templates/small-task/EVIDENCE.md    small-task: evidence log (append-only)
   agents/templates/small-task/FINDINGS.md    small-task: findings table
@@ -69,21 +69,19 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/SUBAGENT_BRIEF.md         brief for any subagent
   agents/templates/TRACKER.md                full project: full record
 
-/workspaces/<repo>/projects/   (in the MAIN checkout, git-excluded via .git/info/exclude, never committed)
-  INDEX.md                                 one line per task/project: folder link + LEDGER row
-  small/<S-id>--wt-<dir>--<branch>/        e.g. S1-issue-02-tenant-leak--wt-02--fix-02-tenant-leak/: SUMMARY, FINDINGS, TEST_PLAN, REVIEW, EVIDENCE.md, evidence/
-  full/<date>-<slug>--<branch>/            full initiative folder (kept, not used today)
-
-/workspaces/wt/   (runtime side: outside every checkout, never committed)
-  _control/leases.json                     machine registry (only wt.py writes it)
-  _control/LEDGER.md                       THE coordination file: Master + session ids, leases, ports, PIDs, subagents, status
-  _control/BOARD.md                        Master board
-  _control/sessions/<S-id>/BRIEF.md        Master → session
-  _control/sessions/<S-id>/STATUS.md       session → Master
-  _control/sessions/<S-id>/DECISIONS.md    Doug's answers
-  _control/sessions/<S-id>/INBOX.md        append-only messages to that session
-  _control/sessions/MASTER/INBOX.md        messages to the Master
-  <issue>/                                 worktree: own branch, venv, .wt/dev.db, server on :8001, :8002 …
+/workspaces/<repo>/   (main checkout = the opened folder; both folders below are git-excluded via .git/info/exclude)
+  projects/INDEX.md                                    one row per initiative: folder link, mode, status
+  projects/<initiative>--<worktree-slug>/              e.g. issue-03--issue-03-validation/ (flat; mode is in README.md)
+    README.md STATUS.md SUMMARY.md FINDINGS.md TEST_PLAN.md TRACKER.md EVIDENCE.md DECISIONS.md REVIEW.md
+    evidence/                                          raw outputs (E<n>-<slug>.txt)
+    worktree -> /workspaces/<repo>.worktrees/<slug>    symlink, visibility only; artefacts never go in the worktree
+  agent-control/ledger.md                              THE human source of truth: Master id, Main Session ids, subagents, issue, PR, worktree, port, status, E/D ids, next action
+  agent-control/leases.json                            machine registry (only wt.py writes it)
+  agent-control/BOARD.md                               Master board
+  agent-control/sessions/INDEX.md                      every session: label, Claude session id, role, initiative
+  agent-control/sessions/<S-id>/                       BRIEF.md, STATUS.md, DECISIONS.md (Doug's answers), INBOX.md
+  agent-control/sessions/MASTER/INBOX.md               messages to the Master
+/workspaces/<repo>.worktrees/<slug>/   worktree: own branch, venv, .wt/dev.db, private port :8001, :8002 …
 ```
 
 ## Every file
@@ -123,13 +121,13 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/REVIEW_LOOP.md](../agents/shared/REVIEW_LOOP.md) | Developer ↔ fresh Reviewer rounds |
 | [agents/shared/ROLES.md](../agents/shared/ROLES.md) | Claude roles and what each never does |
 | [agents/shared/SAFETY.md](../agents/shared/SAFETY.md) | pre-flight, git, secrets, caps, ports, honesty |
-| [agents/shared/SESSIONS.md](../agents/shared/SESSIONS.md) | 3 tiers; _control/ channel; starting sessions |
+| [agents/shared/SESSIONS.md](../agents/shared/SESSIONS.md) | 3 tiers; agent-control/ channel; starting sessions |
 | [agents/shared/TOOL_MODES.md](../agents/shared/TOOL_MODES.md) | Claude CLI vs Copilot + mapping table |
 | [agents/shared/VALIDATE_FIRST.md](../agents/shared/VALIDATE_FIRST.md) | reproduce, impact, perspective, ack |
 | [agents/shared/WORKTREES.md](../agents/shared/WORKTREES.md) | latest main, worktrees, ports, DBs, lease registry |
 | [agents/small-task/QUICK_RUN_SHEET.md](../agents/small-task/QUICK_RUN_SHEET.md) | one-screen run sheet + minimal checklist |
 | [agents/small-task/SMALL_TASK.md](../agents/small-task/SMALL_TASK.md) | the default mode: what's skipped, what never is |
-| [agents/scripts/wt-project](../agents/scripts/wt-project) | create small-task / full-project artefact folders |
+| [agents/scripts/wt-project](../agents/scripts/wt-project) | create/repair a project folder `<initiative>--<slug>` (wt-up does it) |
 | [agents/templates/FULL_PROJECT_SKELETON.md](../agents/templates/FULL_PROJECT_SKELETON.md) | full-project folder skeleton |
 | [agents/templates/small-task/EVIDENCE.md](../agents/templates/small-task/EVIDENCE.md) | small-task: evidence log (append-only) |
 | [agents/templates/small-task/FINDINGS.md](../agents/templates/small-task/FINDINGS.md) | small-task: findings table |
@@ -156,6 +154,9 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 
 Why a sibling clone, root level and copies: see the [top-level README](../README.md).
 
+## Editor visibility (why this layout)
+A Codespace editor shows only the opened folder (the main repo), so everything agents produce lives **under the main repo**, git-excluded: `projects/` (one folder per initiative) and `agent-control/` (ledger, sessions). Each project folder has a `worktree` symlink to `/workspaces/<repo>.worktrees/<slug>`, so every worktree's code is browsable from its project folder in the same file tree, with **no multi-root workspace**. Optional: `code -a /workspaces/<repo>.worktrees/<slug>` adds a worktree to the window for its own Source Control view.
+
 ## Before the first session
 Adjust [PROJECT_SETUP.md](PROJECT_SETUP.md): the only project-specific file (framework, commands, ports, test runner); `wt.py` reads its `env` block.
 
@@ -163,7 +164,7 @@ Adjust [PROJECT_SETUP.md](PROJECT_SETUP.md): the only project-specific file (fra
 ```bash
 gh auth status && git config user.email && pytest -q          # 1. pre-flight, in the repo (full list: shared/SAFETY.md)
 claude "You are the Claude Master Orchestrator. Read AGENTS.md, then triage the open issues."   # 2. Master, main checkout
-cd /workspaces/wt/<issue> && claude "Read /workspaces/wt/_control/sessions/<id>/BRIEF.md and follow it"   # 3. first Main Session, new tab
+cd /workspaces/<repo>.worktrees/<slug> && claude "Read <repo>/agent-control/sessions/<id>/BRIEF.md and follow it"   # 3. first Main Session, new tab
 ```
 
 - [KICKOFF_PROMPT.md](KICKOFF_PROMPT.md): the first message to paste into the Master session.

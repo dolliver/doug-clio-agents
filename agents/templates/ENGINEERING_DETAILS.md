@@ -5,6 +5,8 @@ Back to [PR_PROCESS](../shared/PR_PROCESS.md). For human engineers.
 ```markdown
 ## Engineering details
 
+**Issue:** #<issue>
+
 **Root cause:** <file:line, what the code did, why it was wrong, how it was introduced if known>
 
 **Design choices and trade-offs:** chose <A> over <B> because <…>; cost: <…>

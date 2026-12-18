@@ -1,6 +1,6 @@
 # Master board (written only by the Master)
 
-Back to [SESSIONS](../shared/SESSIONS.md). Path: `/workspaces/wt/_control/BOARD.md`. Rebuilt from every `sessions/*/STATUS.md` and `wt-status`.
+Back to [SESSIONS](../shared/SESSIONS.md). Path: `<repo>/agent-control/BOARD.md`. Rebuilt from every `sessions/*/STATUS.md` and `wt-status`.
 
 ```markdown
 Updated: <HH:MM>   Running servers: <n>/3   Subagents: ~<n>/4

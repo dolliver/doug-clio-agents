@@ -5,9 +5,9 @@ A portable agent-instructions kit: how I work with coding agents (Claude Code CL
 ## Install: clone next to the target repo, never inside it
 ```
 /workspaces/
-├── <their-repo>/        ← AGENTS.md, CLAUDE.md (@AGENTS.md), .github/copilot-instructions.md, agents/ copied to ROOT
-├── doug-clio-agents/    ← this kit, cloned as a sibling
-└── wt/                  ← worktrees + _control/ (leases, board, sessions)
+├── <their-repo>/              ← AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, agents/ at ROOT; projects/ + agent-control/ (git-excluded)
+├── <their-repo>.worktrees/    ← one worktree per initiative: <slug>/
+└── doug-clio-agents/          ← this kit, cloned as a sibling
 ```
 ```bash
 cd /workspaces
@@ -17,8 +17,11 @@ git clone https://github.com/<owner>/doug-clio-agents
 - **Why a sibling, not nested:** a clone inside the repo is a git repo inside a git repo: it shows as untracked, `git add .` turns it into a broken embedded repo, and the tools only auto-read files at the root.
 - **Why the root:** Claude Code reads `CLAUDE.md` from the working directory and the folders above it; Copilot reads `.github/copilot-instructions.md` at the repo root.
 - **Why copy, not symlink:** works for Copilot and per worktree (each worktree is its own checkout); `wt-up` copies the kit into every new worktree.
-- **Project artefacts** go to `/workspaces/<their-repo>/projects/` (one folder per task, named after S-id, worktree and branch), excluded from git. To keep them: copy them out, or commit on a separate `docs/` branch; never in fix PRs.
+- **Project artefacts** go to `/workspaces/<their-repo>/projects/<initiative>--<worktree-slug>/`, coordination to `/workspaces/<their-repo>/agent-control/`; both excluded from git. To keep them: copy them out, or commit on a separate `docs/` branch; never in fix PRs.
 - **No commit footprint:** the files are hidden via `.git/info/exclude`. The script never overwrites an existing `CLAUDE.md`, `AGENTS.md` or `copilot-instructions.md`; it appends a link line instead.
+
+## Editor visibility (why this layout)
+A Codespace editor shows only the opened folder (the main repo), so everything agents produce lives **under the main repo**, git-excluded: `projects/` (one folder per initiative) and `agent-control/` (ledger, sessions). Each project folder has a `worktree` symlink to `/workspaces/<repo>.worktrees/<slug>`, so every worktree's code is browsable from its project folder in the same file tree, with **no multi-root workspace**. Optional: `code -a /workspaces/<repo>.worktrees/<slug>` adds a worktree to the window for its own Source Control view.
 
 ## Before the first session
 Then paste [agents/KICKOFF_PROMPT.md](agents/KICKOFF_PROMPT.md) as the first message to `claude`.
@@ -29,8 +32,10 @@ Adjust [agents/PROJECT_SETUP.md](agents/PROJECT_SETUP.md) for the target repo (f
 ```bash
 gh auth status && git config user.email && (cd /workspaces/<their-repo> && pytest -q)   # 1. pre-flight
 cd /workspaces/<their-repo> && claude "You are the Claude Master Orchestrator. Read AGENTS.md, then triage the open issues."   # 2. start the Master
-cd /workspaces/wt/<issue> && claude "Read /workspaces/wt/_control/sessions/<id>/BRIEF.md and follow it"   # 3. open the first Main Session (new terminal tab; the Master writes the brief and lease)
+cd /workspaces/<repo>.worktrees/<slug> && claude "Read <repo>/agent-control/sessions/<id>/BRIEF.md and follow it"   # 3. first Main Session (new tab; the Master ran wt-up, wrote the brief; <repo> = /workspaces/<their-repo>)
 ```
+
+Then: `agents/scripts/wt.py check` verifies the layout (INDEX, required files, symlinks, ledger fields, issue links on PRs).
 
 ## Tool modes
 - **Claude Code CLI (default):** sessions in terminal tabs, real subagents, fresh Reviewer via a subagent or `claude -p`.
@@ -111,10 +116,10 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Relay review requests → fresh subagent or `claude -p` with REVIEW_REQUEST template
 - Relay state block → shorter state lines in the review request
 - Lent worktree with lease file → read-only review in the worktree or detached worktree
-- Cross-session messaging → files in /workspaces/wt/_control/
+- Cross-session messaging → files in <repo>/agent-control/ (git-excluded; migrated from an earlier outside-repo control dir by wt.py migrate)
 - Main session → Master Orchestrator + one Main Session per issue
-- Session naming by chat title → session ids S<n>-issue-<nn>-<slug>
-- Worktree path and branch prefix → /workspaces/wt/<issue>, fix/ or feat/
+- Session naming by chat title → session labels S<n>-issue-<nn>
+- Worktree path and branch prefix → /workspaces/<repo>.worktrees/<slug>, fix/ or feat/
 - Worktree setup script → wt-up (venv, deps, kit copy, own port and DB)
 - Worktree teardown script → wt-down
 - Shared Docker test stacks per worktree → per-worktree port + SQLite DB
@@ -128,10 +133,10 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Merge queue → optional Merge helper; interview may stop at APPROVED
 - Post-merge validation → main CI check + reproduction passes on main
 - Staging deploy verification → none (no deploy target)
-- Decisions log → STATUS/DECISIONS files or tracker
+- Decisions log → one DECISIONS.md per project folder (ID, problem, options, trade-offs, recommendation, evidence IDs, choice, reason)
 - Discovery research context → generic, legal-tech focus
 - Plan specs for a cheaper model → specs for a no-context Developer
-- Initiative folder location → main checkout projects/ (git-excluded), named <S-id>--wt-<dir>--<branch>
+- Initiative folder location → main checkout projects/<initiative>--<worktree-slug>/ (flat, git-excluded) with a worktree symlink, so the one opened folder shows every project and worktree
 - Memory/instructions single source → AGENTS.md + CLAUDE.md import + Copilot file
 - Timeboxes → explicit per step
 - Validate before fixing → explicit step with ack
@@ -140,13 +145,14 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - Conflict check → explicit on every PR and after every merge
 - Repo-specific start/run/test commands spread across rules → one PROJECT_SETUP.md to adjust per repo
 - Trackers → one short table per task (full tracker only for full projects)
-- Initiative folder for every project → small-task folder of 4 short files; full folder kept but unused today
+- Initiative folder for every project → 9 required short files + evidence/ in every folder; full-project extras kept but unused today
 - Long write-ups → 2-minute files, written as you go
 - Test plan file with many T-ids → short table of cases + results
 - Review log per PR → REVIEW.md table
 - Projects index → INDEX.md kept by the Master
 - Evidence per test → evidence log for every claim (E-ids, wt.py evidence), cited in every decision and PR
-- Cross-session messaging → LEDGER.md (session ids) + INBOX files
+- Cross-session messaging → agent-control/ledger.md (Master id for routing, Main Session ids) + INBOX files
+- PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check
 
 ### REMOVED
 - Codex as reviewer and its desktop/CLI settings

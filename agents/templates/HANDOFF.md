@@ -9,7 +9,7 @@ Next step: <the exact next action>
 ## In flight
 | Item | Branch | Worktree | Port | PR | State | Last done | Next |
 |---|---|---|---|---|---|---|---|
-| P1-A2 | fix/12-tz | /workspaces/wt/12 | 8001 | #41 | in review r2 | replied R-41-1..3 | Ready for re-review |
+| P1-A2 | fix/12-tz | /workspaces/<repo>.worktrees/issue-12-<slug> | 8001 | #41 | in review r2 | replied R-41-1..3 | Ready for re-review |
 
 States: not started · coding · pushed · PR raised · CI failing · in review (n) · changes requested · approved · merged · validated · done
 

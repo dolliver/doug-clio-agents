@@ -3,6 +3,9 @@
 Back to [PR_PROCESS](../shared/PR_PROCESS.md). Leave out any section that would say "None". No internal IDs or local paths.
 
 ```markdown
+Closes #<issue>
+<!-- partial work: Refs #<issue>; one line per issue -->
+
 <1–3 plain sentences: the bigger goal, the problem users had, and what this PR changes (and what's left for other PRs).>
 
 ## What changed
@@ -23,8 +26,6 @@ Back to [PR_PROCESS](../shared/PR_PROCESS.md). Leave out any section that would 
 ## Rollout
 <Ships with the next release; no migration or config change. / Steps, flag, order.>
 Rollback: revert this PR.
-
-Closes #<issue>
 
 — Claude Developer (AI)
 ```

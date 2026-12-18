@@ -3,7 +3,7 @@
 Back to [AGENTS.md](../../AGENTS.md). Documented so the pipeline exists; **not the default today**. Phases: [DISCOVERY](DISCOVERY.md) → [PLAN_IMPLEMENT](PLAN_IMPLEMENT.md) (plan → implement → review → test → close). All [shared](../README.md) rules apply.
 
 ## Location and naming
-`/workspaces/<repo>/projects/full/<YYYY-MM-DD>-<slug>--<branch>/` (in the main checkout, git-excluded so it never pollutes PRs; `PROJECTS_DIR` overrides), created by `agents/scripts/wt-project full <slug> [--branch feat/x]` ([skeleton](../templates/FULL_PROJECT_SKELETON.md)). To keep it at the end: copy it out, or commit it on a separate `docs/` branch if the interviewer wants; never in a fix PR. Created at the start of discovery; never renamed. Listed in `projects/INDEX.md`. **Kept for real projects; not expected in the interview.** Strict timeboxes still apply: short files, written as you go.
+`/workspaces/<repo>/projects/<initiative>--<worktree-slug>/` (in the main checkout, git-excluded so it never pollutes PRs), created by `agents/scripts/wt-up <issue> <slug> --mode full (or wt-project <initiative> <slug> --mode full)` ([skeleton](../templates/FULL_PROJECT_SKELETON.md)). To keep it at the end: copy it out, or commit it on a separate `docs/` branch if the interviewer wants; never in a fix PR. Created at the start of discovery; never renamed. Listed in `projects/INDEX.md`. **Kept for real projects; not expected in the interview.** Strict timeboxes still apply: short files, written as you go.
 
 ## Layout
 ```
@@ -11,14 +11,15 @@ Back to [AGENTS.md](../../AGENTS.md). Documented so the pipeline exists; **not t
   README.md               index: status line, reading order, links to every file
   00_HANDOFF.md           LIVE state: phase, in-flight work, resume prompt (template: templates/HANDOFF.md)
   01_DISCOVERY.md         problem, users, requirements, scope, research, options
-  02_DECISIONS.md         D-01… (format: shared/DECISIONS.md, full form)
+  DECISIONS.md            D-1… (format: shared/DECISIONS.md, full form)
   03_SOURCES.md           S-01…: URL / file:line / command, plus what it supports
   04_PLAN.md              phases, batches, PR index
   05_IMPLEMENTATION_GUIDE.md  pointer to agents/shared/* (the process), plus initiative specifics
   06_DESIGN_CONTRACT.md   binding shared names, interfaces, config keys
-  08_TEST_PLAN.md         T-001…
-  09_TRACKER.md           THE TRACKER (template: templates/TRACKER.md)
-  10_AUDIT.md             engineering audit at the end
+  TEST_PLAN.md            T-001…
+  TRACKER.md              THE TRACKER (template: templates/TRACKER.md)
+  REVIEW.md               review rounds (+ review/<pr#>.md)
+  STATUS.md SUMMARY.md FINDINGS.md EVIDENCE.md   required in every project folder; evidence/ + worktree symlink
   specs/<phase>_<area>.md step-by-step spec per PR
   research/<topic>.md     code traces, data findings, vendor and competitor notes
   tests/runs/<date>-<batch>.md   test sessions: T-ids, results, evidence
@@ -43,9 +44,9 @@ Subagents start with no memory: every brief carries everything, as paths and IDs
 | Testing | T results, B, evidence | tracker, bug-fix PRs, audit |
 
 ## Hand-over between sessions
-- **00_HANDOFF.md is *now*** (overwritten as work moves: in flight, waiting on Doug, watchers, next step, resume prompt). **09_TRACKER.md is *the full record*** (one row per PR, test, bug; never deleted).
+- **00_HANDOFF.md is *now*** (overwritten as work moves: in flight, waiting on Doug, watchers, next step, resume prompt). **TRACKER.md is *the full record*** (one row per PR, test, bug; never deleted).
 - Update the handoff after every meaningful step. Keep it tool-neutral (works for Claude CLI or Copilot: [TOOL_MODES](../shared/TOOL_MODES.md)).
-- **Taking over:** read README → 00_HANDOFF → 09_TRACKER → the phase file; verify real state (`git -C <wt> status`, `git log -1`, `gh pr view`, `wt-status`); the repo and GitHub win over the file; write `Taken over by <session> at <time>`; continue from "Next step". A Reviewer never reviews its own fixes.
+- **Taking over:** read README → 00_HANDOFF → TRACKER → the phase file; verify real state (`git -C <wt> status`, `git log -1`, `gh pr view`, `wt-status`); the repo and GitHub win over the file; write `Taken over by <session> at <time>`; continue from "Next step". A Reviewer never reviews its own fixes.
 - Before stopping: commit and push, or describe uncommitted work in the handoff.
 
 ## Where each phase writes
@@ -53,6 +54,6 @@ Subagents start with no memory: every brief carries everything, as paths and IDs
 |---|---|---|
 | Discovery | Main Session + Researchers | README, 01–03, research/, 00_HANDOFF |
 | Plan | Main Session + Researchers | 04–09, specs/, 00_HANDOFF |
-| Implement + test | Developers, Testers | 09_TRACKER, tests/runs, _work |
+| Implement + test | Developers, Testers | TRACKER, tests/runs, _work |
 | Review | Claude Reviewer | review/<pr#>.md, GitHub comments |
-| Close | Main Session | 10_AUDIT, README status |
+| Close | Main Session | REVIEW (audit), README status |

@@ -3,7 +3,10 @@
 Back to [REVIEW_LOOP](../shared/REVIEW_LOOP.md). Give the Reviewer only this, filled in. No summary of the Developer's reasoning.
 
 ```
-You are the Claude Reviewer. Read <repo>/agents/shared/CLAUDE_REVIEWER.md and follow it exactly.
+You are the Claude Reviewer. Load AGENTS.md, agents/README.md, agents/PROJECT_SETUP.md, agents/shared/CLAUDE_REVIEWER.md, agents/shared/CHECKS_AND_TESTS.md, agents/shared/SAFETY.md, .github/copilot-instructions.md; report the exact paths loaded; follow CLAUDE_REVIEWER exactly.
+Permissions: "All permissions are enabled for this session/subagent. Preserve repository safety rules: no force push, no destructive reset/checkout, no secrets in output, no broad recursive deletion, and no edits to generated, cached, or database files." If allow-all can't be configured, report that exact limitation and never claim success.
+Issue: #<issue> (the PR must say `Closes #<issue>`; missing = P2).
+Write-back: append the round to /workspaces/<repo>/projects/<initiative>--<slug>/REVIEW.md and log key checks with wt.py evidence before replying.
 Review: PR #<n>, round <r>.
 State: branch <b> | head <full sha> | worktree <path> (read-only) | clean yes/no
 Local checks @<sha12>: pytest -q -> <pass/fail>; ruff -> <pass/fail>

@@ -29,6 +29,7 @@ For each earlier finding: resolved with `Fixed in <sha>` → check it really is 
 ## 4. Evidence
 - Every finding cites its evidence (a command you ran, logged with `wt.py evidence … --role Reviewer`, or a file:line `--note`) and its E-id.
 - Check that the PR's claims cite E-ids with quoted output; spot-check one key E-id by re-running it at the head SHA. A claim without evidence is a P2 finding (UNVERIFIED).
+- **Issue linked:** the body has `Closes #N` (or `Refs #N`) for the original issue near the top, and both comments reference `#N` (`gh pr view <n> --json closingIssuesReferences,body`). Missing = a **P2** finding.
 
 ## 5. Rules
 - **APPROVED** = no open P1s and every P2 fixed or deferred with Doug's OK. Priorities: P1 must fix before merge; P2 should fix; P3 optional.

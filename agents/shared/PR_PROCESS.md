@@ -7,6 +7,12 @@ Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Developer**. Applies to sma
 - **Comment 1, `## AI reviewer guide` = engineering level**, written for the Claude Reviewer (and any AI or human reviewer): intent, files, invariants, what to check, evidence, test commands, decisions and internal references. → [templates/AI_REVIEWER_GUIDE.md](../templates/AI_REVIEWER_GUIDE.md)
 - **Comment 2, `## Engineering details` = engineering level**, for human engineers: root cause, design choices, trade-offs, edge cases, test matrix, follow-ups. → [templates/ENGINEERING_DETAILS.md](../templates/ENGINEERING_DETAILS.md)
 
+## Link the original issue (every PR)
+- The PR body has `Closes #N` (GitHub's closing keyword: merging closes the issue) or `Refs #N` for partial work, **near the top**, one line per issue. The title may end with `(#N)`.
+- Both comments (`## AI reviewer guide`, `## Engineering details`) reference `#N` too.
+- Record the PR: `wt.py update <key> pr=<url>`; the ledger row shows the issue `#N` and the PR URL. The project folder's README, STATUS and SUMMARY carry the issue link.
+- Check before asking for review: `agents/scripts/wt.py pr-check <key>` (reads `gh pr view --json body`; must contain `#N`). `wt.py check` verifies every PR in the ledger via `gh pr view <pr> --json closingIssuesReferences,body`.
+
 ## Conflict check (every PR, every update)
 - Before opening or updating a PR: `git fetch origin && git rebase origin/main` (or merge, if the repo prefers merges). Resolve conflicts **in the worktree**, re-run the full tests and lint, then push. `git push --force-with-lease` only on the feature branch, never on main.
 - After any other PR merges: `gh pr list` and `gh pr view <n> --json mergeable,mergeStateStatus` for our open PRs; refresh the ones now conflicting (same steps).
@@ -19,7 +25,8 @@ Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Developer**. Applies to sma
 3. Raise it **ready for review**, not draft, using the repo's PR template if it has one plus the house style (sections that would say "None" are left out):
 ```bash
 git push -u origin HEAD
-gh pr create --title "fix(scope): <subject>" --body-file /tmp/pr_body.md
+gh pr create --title "fix(scope): <subject> (#N)" --body-file /tmp/pr_body.md   # body starts with "Closes #N"
+agents/scripts/wt.py update <key> pr=<url> && agents/scripts/wt.py pr-check <key>
 ```
 4. **PR body rules (for leaders/PMs):**
    - Open with 1–3 plain sentences: the bigger goal, then this PR's piece of it (and what's left for other PRs).

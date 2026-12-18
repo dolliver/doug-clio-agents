@@ -6,13 +6,13 @@ Back to [FULL_PROJECT](FULL_PROJECT.md). **When:** discovery is settled and Doug
 - **A1 Before writing:** re-read 01–03; re-check against latest `origin/main`; investigate what's still open, read-only.
 - **A2 `04_PLAN.md`:** PRs by phase and batch (a **batch** = PRs merged and tested together; a **phase** = a delivery milestone). PR index `P<phase>-<batch><n>`: title, depends on / stacked on, spec, tests, flag, rollout. Stack where needed, keep separate where possible, mark what runs in parallel. User-visible unfinished UI goes behind a feature flag. Rollout: dev/staging first; list every step that needs a production action or Doug.
 - **A3 Specs `specs/<phase>_<area>.md`:** all reasoning and step-by-step instructions (files, functions, signatures, migrations, config keys, edge cases) so a Developer with no context can execute; acceptance criteria per PR; shared names in `06_DESIGN_CONTRACT.md`, never redefined.
-- **A4 Test plan `08_TEST_PLAN.md`:** numbered `T-001…` for happy paths, edge cases, failure modes, grouped per PR/batch/phase; each with steps, expected result, API or UI, auto vs needs Doug. Order it so agents get as far as possible alone and Doug's steps come at the end. Also list the unit/integration tests and evals each PR must add.
-- **A5 Tracker `09_TRACKER.md`:** PR status, test status per T-id, bug register `B-…`, open questions ([templates/TRACKER.md](../templates/TRACKER.md)).
-- **A6 Audit (run at the end) `10_AUDIT.md`:** security, tenant isolation, performance, concurrency, data design and indexes, money/date handling. Don't over-provision.
+- **A4 Test plan `TEST_PLAN.md`:** numbered `T-001…` for happy paths, edge cases, failure modes, grouped per PR/batch/phase; each with steps, expected result, API or UI, auto vs needs Doug. Order it so agents get as far as possible alone and Doug's steps come at the end. Also list the unit/integration tests and evals each PR must add.
+- **A5 Tracker `TRACKER.md`:** PR status, test status per T-id, bug register `B-…`, open questions ([templates/TRACKER.md](../templates/TRACKER.md)).
+- **A6 Audit (run at the end) `REVIEW.md` (audit section):** security, tenant isolation, performance, concurrency, data design and indexes, money/date handling. Don't over-provision.
 - **A7 Finish:** every file links to every other; IDs unique. **Fresh Claude Reviewer scrutiny of the full plan** until no open findings (small agreeable fixes applied with a notice; direction changes go to Doug). Give Doug the file list and open questions. Once he accepts, write `00_HANDOFF.md` with the resume prompt.
 
 ## Part B: implementation process
-- **B0 Hand-over live:** after every meaningful step update 00_HANDOFF and 09_TRACKER.
+- **B0 Hand-over live:** after every meaningful step update 00_HANDOFF and TRACKER.
 - **B1 Orchestration:** the Main Session orchestrates; subagents build, test, review, watch ([ORCHESTRATION](../shared/ORCHESTRATION.md)). **Debate first:** new work starts after Doug's go. **Final solution over interim patches** for non-urgent work: design the end state, have it reviewed, then implement. Decisions → [DECISIONS](../shared/DECISIONS.md), considering park/drop. Every subagent gets a full brief.
 - **B2 Latest code, worktrees, leases** → [WORKTREES](../shared/WORKTREES.md). One Developer per worktree; parallel within a batch where independent.
 - **B3 Local checks, commit, push** → [CHECKS_AND_TESTS](../shared/CHECKS_AND_TESTS.md).
