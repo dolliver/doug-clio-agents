@@ -23,7 +23,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/full-project/DISCOVERY.md           discovery phase
   agents/full-project/FULL_PROJECT.md        initiative files, IDs, briefs, hand-over
   agents/full-project/PLAN_IMPLEMENT.md      plan, implement, test, close
-  agents/scripts/README.md                   script usage and config
+  agents/scripts/README.md                   what each script does, how to adjust it to a repo, manual equivalents
   agents/scripts/install-kit.sh              install into a repo (--repo) or user-level (--user)
   agents/scripts/wt-down                     stop, remove, release; --all = kill switch
   agents/scripts/wt-status                   print leases; --set status
@@ -107,7 +107,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/full-project/DISCOVERY.md](../agents/full-project/DISCOVERY.md) | discovery phase |
 | [agents/full-project/FULL_PROJECT.md](../agents/full-project/FULL_PROJECT.md) | initiative files, IDs, briefs, hand-over |
 | [agents/full-project/PLAN_IMPLEMENT.md](../agents/full-project/PLAN_IMPLEMENT.md) | plan, implement, test, close |
-| [agents/scripts/README.md](../agents/scripts/README.md) | script usage and config |
+| [agents/scripts/README.md](../agents/scripts/README.md) | what each script does, how to adjust it to a repo, manual equivalents |
 | [agents/scripts/install-kit.sh](../agents/scripts/install-kit.sh) | install into a repo (--repo) or user-level (--user) |
 | [agents/scripts/wt-down](../agents/scripts/wt-down) | stop, remove, release; --all = kill switch |
 | [agents/scripts/wt-status](../agents/scripts/wt-status) | print leases; --set status |
@@ -160,6 +160,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 
 ## Install
 1. **Repo-level** (default): `agents/scripts/install-kit.sh /workspaces/<repo> --repo`. Copies `AGENTS.md`, `CLAUDE.md`, `agents/`, the Copilot files and (if absent) `.claude/settings.json` to the repo root; hides them via `.git/info/exclude`. Existing `CLAUDE.md` / `AGENTS.md` / `copilot-instructions.md` are never overwritten: a link line is appended (those stay visible to git; review them).
+   **Update an earlier install:** `git -C /workspaces/doug-clio-agents pull`, then `install-kit.sh /workspaces/<repo> --update`. It keeps your `agents/PROJECT_SETUP.md` (the new one lands beside it as `PROJECT_SETUP.new.md`) and puts replaced files in `.kit-backup/`. Then run `wt.py migrate`, `wt-sync-kit --all` and `wt.py check`.
 2. **User-level** (no repo footprint for Claude): `install-kit.sh /workspaces/<repo> --user` copies the kit to `~/doug-kit/` and adds `@~/doug-kit/AGENTS.md` to `~/.claude/CLAUDE.md`. Copilot still needs a repo-level `.github/copilot-instructions.md` (added and excluded); a VS Code user-level instructions setting may exist, but I'm not sure, so it isn't relied on.
 
 Why a sibling clone, root level and copies: see the [top-level README](../README.md).

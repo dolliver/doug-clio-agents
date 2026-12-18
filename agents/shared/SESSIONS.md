@@ -39,7 +39,7 @@ All coordination and artefacts live **under the main checkout**, git-excluded vi
 - **The Master reconciles the LEDGER every loop** (`wt-status`): dead PIDs, expired leases, and sessions with no update for more than 10 minutes (`STALE`) go to Pending on Doug with a recommendation (nudge, restart, release).
 
 ## Starting a Main Session (Master)
-0. **Overlap check:** compare the files the new issue likely touches with the open leases' diffs (`git -C /workspaces/<repo>.worktrees/<other-slug> diff --name-only origin/main...`); flag overlap on the board and in the brief (sequence them, or accept and expect a rebase).
+0. **Overlap check:** compare the files the new issue likely touches with the open leases' diffs (`git -C /workspaces/<repo>.worktrees/<other-slug> diff --name-only $(agents/scripts/wt.py base)...`); flag overlap on the board and in the brief (sequence them, or accept and expect a rebase).
 1. Lease a worktree: `agents/scripts/wt-up <issue> <slug> --owner S<n>/Main` (port, DB, branch, project folder; [WORKTREES](WORKTREES.md)).
 2. Write `agent-control/sessions/<S-id>/BRIEF.md` from [templates/SESSION_BRIEF.md](../templates/SESSION_BRIEF.md): goal, done criteria, issue, worktree, port, DB, files to load, the verbatim permissions text, report format.
 3. Give Doug the exact command: open a new terminal tab (VS Code terminal panel → **+**), rename it to `<id>`, then run:

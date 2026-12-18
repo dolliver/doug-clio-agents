@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# usage: agents/scripts/install-kit.sh <target-repo> [--repo|--user]
+# usage: agents/scripts/install-kit.sh <target-repo> [--repo|--update|--user]
 #   --repo (default): copy AGENTS.md, CLAUDE.md, agents/, .github/copilot-instructions.md, .github/prompts/
 #                     (and .claude/settings.json if absent) into the repo; hide them via .git/info/exclude.
+#   --update: refresh an earlier --repo install. Replaces only untracked, kit-made files (old copies go to .kit-backup/),
+#             keeps the filled-in agents/PROJECT_SETUP.md, never touches projects/, agent-control/, app code or tracked files.
 #   --user: copy the kit to ~/doug-kit and add "@~/doug-kit/AGENTS.md" to ~/.claude/CLAUDE.md (no repo footprint
 #           for Claude); Copilot still needs .github/copilot-instructions.md in the repo, so it adds only that.
 # Never overwrites: if a target file exists, it appends an import/link line instead.
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")/../.." && pwd)"
-TARGET="${1:?usage: install-kit.sh <target-repo> [--repo|--user]}"; MODE="${2:---repo}"
+TARGET="${1:?usage: install-kit.sh <target-repo> [--repo|--update|--user]}"; MODE="${2:---repo}"
 TARGET="$(cd "$TARGET" && pwd)"; git -C "$TARGET" rev-parse --git-dir >/dev/null
 EXCLUDE="$(git -C "$TARGET" rev-parse --git-path info/exclude)"; [[ "$EXCLUDE" = /* ]] || EXCLUDE="$TARGET/$EXCLUDE"
 mkdir -p "$(dirname "$EXCLUDE")"; touch "$EXCLUDE"
@@ -30,7 +32,43 @@ if [ "$MODE" = "--user" ]; then
   exit 0
 fi
 
-[ -e "$TARGET/agents" ] && { echo "refusing: $TARGET/agents already exists"; exit 1; }
+if [ "$MODE" = "--update" ]; then
+  [ "$KIT" != "$TARGET" ] || { echo "refusing: run this from the kit clone, not from the installed copy"; exit 1; }
+  [ -f "$TARGET/agents/PROJECT_SETUP.md" ] && [ -d "$TARGET/agents/shared" ] || { echo "refusing: no earlier kit install in $TARGET/agents; use --repo"; exit 1; }
+  BACKUP="$TARGET/.kit-backup/$(date +%Y%m%d-%H%M%S)-$$"; n=0
+  for p in .kit-backup/ projects/ agent-control/; do exclude "$p"; done
+  kit_made() {  # is the existing file ours? (a file of theirs that only got a link line appended is not)
+    case "$1" in
+      agents/*) return 0 ;;
+      AGENTS.md) grep -q "Agent instructions: root file" "$TARGET/$1" ;;
+      CLAUDE.md) grep -qx "@AGENTS.md" "$TARGET/$1" && [ "$(wc -l < "$TARGET/$1")" -le 3 ] ;;
+      .github/copilot-instructions.md) grep -q "^# Copilot instructions" "$TARGET/$1" && grep -q "agents/README.md" "$TARGET/$1" && ! grep -q "(agent kit)" "$TARGET/$1" ;;
+      .github/prompts/*) grep -qxF ".github/prompts/" "$EXCLUDE" ;;
+    esac
+  }
+  while IFS= read -r f; do
+    dst="$TARGET/$f"
+    if git -C "$TARGET" ls-files --error-unmatch "$f" >/dev/null 2>&1; then echo "skipped (tracked by the repo): $f"; continue; fi
+    if [ -L "$dst" ]; then echo "skipped (symlink): $f"; continue; fi
+    if [ -e "$dst" ]; then
+      cmp -s "$KIT/$f" "$dst" && continue
+      if [ "$f" = "agents/PROJECT_SETUP.md" ]; then
+        cp -p "$KIT/$f" "$TARGET/agents/PROJECT_SETUP.new.md"; echo "kept your agents/PROJECT_SETUP.md; new version beside it: agents/PROJECT_SETUP.new.md (copy over what you need, then delete it)"; continue
+      fi
+      kit_made "$f" || { echo "skipped (not made by the kit): $f"; continue; }
+      mkdir -p "$(dirname "$BACKUP/$f")"; cp -p "$dst" "$BACKUP/$f"
+    elif [[ "$f" = .github/prompts/* ]] && [ -d "$TARGET/.github/prompts" ] && ! grep -qxF ".github/prompts/" "$EXCLUDE"; then continue
+    fi
+    mkdir -p "$(dirname "$dst")"; cp -p "$KIT/$f" "$dst"; n=$((n + 1)); echo "updated $f"
+  done < <(cd "$KIT" && find AGENTS.md CLAUDE.md agents .github/copilot-instructions.md .github/prompts -type f ! -path '*/__pycache__/*' | sort)
+  (cd "$TARGET" && find agents -type f ! -path '*/__pycache__/*' ! -name PROJECT_SETUP.new.md | sort) | while IFS= read -r f; do [ -e "$KIT/$f" ] || echo "left alone (not in the new kit): $f"; done
+  echo "Update done: $n file(s) written.$([ -d "$BACKUP" ] && echo " Replaced versions: $BACKUP")"
+  echo "Next, in $TARGET: agents/scripts/wt.py migrate && agents/scripts/wt-sync-kit --all && agents/scripts/wt.py check"
+  exit 0
+fi
+case "$MODE" in --repo) ;; *) echo "unknown option $MODE; use --repo, --update or --user"; exit 1 ;; esac
+
+[ -e "$TARGET/agents" ] && { echo "refusing: $TARGET/agents already exists. If it is an earlier install of this kit, use --update"; exit 1; }
 cp -R "$KIT/agents" "$TARGET/agents"; echo "added agents/"; exclude "agents/"
 place "$KIT/AGENTS.md" "$TARGET/AGENTS.md" "See also agents/README.md and the kit rules in agents/ (agent kit root: this repo's agents/)."
 [ -e "$TARGET/AGENTS.md" ] && grep -q "Agent instructions: root file" "$TARGET/AGENTS.md" && exclude "AGENTS.md"

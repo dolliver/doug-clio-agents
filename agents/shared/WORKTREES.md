@@ -2,8 +2,8 @@
 
 Back to [AGENTS.md](../../AGENTS.md). Scripts → [agents/scripts/](../scripts/README.md).
 
-## Always read and build on latest `origin/main`
-`git fetch origin` and read `origin/main`, or use a fresh worktree. Never trust a stale checkout. **Never work on `main`**: the main checkout is for the Master, pulls and reading.
+## Always read and build on latest `origin/<default branch>`
+`git fetch origin` and read `origin/<default branch>`, or use a fresh worktree. Never trust a stale checkout. `agents/scripts/wt.py base` prints the detected base (`origin/main`, `origin/master` …); "main" in these docs means that branch. **Never work on `main`**: the main checkout is for the Master, pulls and reading.
 
 ## One worktree per issue, each with its own environment
 | | main checkout | worktree 1 | worktree 2 |

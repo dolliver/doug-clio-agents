@@ -27,15 +27,15 @@ Every reader is on GitHub and **can't open our project folder, evidence log or c
 - Check before asking for review: `agents/scripts/wt.py pr-check <key>` (issue link plus the whole quality bar, on the live body and comments). `wt.py check` does the same for every PR in the ledger.
 
 ## Conflict check (every PR, every update)
-- Before opening or updating a PR: `git fetch origin && git rebase origin/main` (or merge, if the repo prefers merges). Resolve conflicts **in the worktree**, re-run the full tests and lint, then push. `git push --force-with-lease` only on the feature branch, never on main.
+- Before opening or updating a PR: `git fetch origin && git rebase $(agents/scripts/wt.py base)` (or merge, if the repo prefers merges). Resolve conflicts **in the worktree**, re-run the full tests and lint, then push. `git push --force-with-lease` only on the feature branch, never on main.
 - After any other PR merges: `gh pr list` and `gh pr view <n> --json mergeable,mergeStateStatus` for our open PRs; refresh the ones now conflicting (same steps).
 - Never resolve a conflict by dropping the other side's change without understanding it. If unclear, put it on Pending on Doug.
 - Parallel sessions: the Master checks the leases for overlapping files before starting sessions and flags the risk ([SESSIONS](SESSIONS.md)).
 
 ## Steps
-1. **Rebase on `origin/main`** right before raising the PR, and with every later push, so it's never stale. Conflict-free; for a stacked PR, retarget to `main` if the parent merged.
-2. **Nothing machine-specific in the repo:** no home paths, Codespace names, personal scripts or local cache paths in code, comments, docs or fixtures. Check: `git diff origin/main... | grep -E '^\+' | grep -nE '/home/|/workspaces/|/Users/'` prints nothing (unless the repo already uses that path).
-3. **Write all three texts first**, from the templates, in files outside the repo. If the repo has its own PR template, keep its required parts and add our sections. Re-read `gh pr diff` or `git diff origin/main...` while writing, so the text matches the code. Rules beyond the quality bar:
+1. **Rebase on `origin/<default branch>`** right before raising the PR, and with every later push, so it's never stale. Conflict-free; for a stacked PR, retarget to `main` if the parent merged.
+2. **Nothing machine-specific in the repo:** no home paths, Codespace names, personal scripts or local cache paths in code, comments, docs or fixtures. Check: `git diff $(agents/scripts/wt.py base)... | grep -E '^\+' | grep -nE '/home/|/workspaces/|/Users/'` prints nothing (unless the repo already uses that path).
+3. **Write all three texts first**, from the templates, in files outside the repo. If the repo has its own PR template, keep its required parts and add our sections. Re-read `gh pr diff` or `git diff $(agents/scripts/wt.py base)...` while writing, so the text matches the code. Rules beyond the quality bar:
    - Say what a decision *was* and why, never "per D-4". No finding IDs (`R-…`), step or batch labels, tracker file names, reviewer verdicts, merge process or local paths in the body.
    - Each text ends with the signature ([GITHUB_MARKERS](GITHUB_MARKERS.md)).
 4. **Lint until all three PASS, before anything is posted:**

@@ -3,7 +3,7 @@
 Back to [FULL_PROJECT](FULL_PROJECT.md). **When:** discovery is settled and Doug says "plan" or "start implementing". Part B is the same process small tasks use, via [shared/](../README.md).
 
 ## Part A: write the plan
-- **A1 Before writing:** re-read 01–03; re-check against latest `origin/main`; investigate what's still open, read-only.
+- **A1 Before writing:** re-read 01–03; re-check against latest `origin/<default branch>`; investigate what's still open, read-only.
 - **A2 `04_PLAN.md`:** PRs by phase and batch (a **batch** = PRs merged and tested together; a **phase** = a delivery milestone). PR index `P<phase>-<batch><n>`: title, depends on / stacked on, spec, tests, flag, rollout. Stack where needed, keep separate where possible, mark what runs in parallel. User-visible unfinished UI goes behind a feature flag. Rollout: dev/staging first; list every step that needs a production action or Doug.
 - **A3 Specs `specs/<phase>_<area>.md`:** all reasoning and step-by-step instructions (files, functions, signatures, migrations, config keys, edge cases) so a Developer with no context can execute; acceptance criteria per PR; shared names in `06_DESIGN_CONTRACT.md`, never redefined.
 - **A4 Test plan `TEST_PLAN.md`:** numbered `T-001…` for happy paths, edge cases, failure modes, grouped per PR/batch/phase; each with steps, expected result, API or UI, auto vs needs Doug. Order it so agents get as far as possible alone and Doug's steps come at the end. Also list the unit/integration tests and evals each PR must add.

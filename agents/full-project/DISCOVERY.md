@@ -6,7 +6,7 @@ Back to [FULL_PROJECT](FULL_PROJECT.md). **When:** Doug says "discovery" for a f
 Research the problem; define the scope; debate options, trade-offs, cost and priority; make the major decisions together; organise what we'll build. Cover product, UX, scope, architecture, technical design and trade-offs, deep enough to decide on. **Not here:** PR structure, batches or code instructions (they belong to the plan). Start from the problem at large, then narrow down.
 
 ## 2. Setup
-Create the initiative folder with README, 01, 02, 03 ([FULL_PROJECT](FULL_PROJECT.md)); tell Doug the path. Read latest `origin/main` ([WORKTREES](../shared/WORKTREES.md)).
+Create the initiative folder with README, 01, 02, 03 ([FULL_PROJECT](FULL_PROJECT.md)); tell Doug the path. Read latest `origin/<default branch>` ([WORKTREES](../shared/WORKTREES.md)).
 
 ## 3. Investigate (read-only)
 - **Code:** the whole codebase relevant to the problem: structure, data model and schema, data flow, tenant boundaries, tests, CI.

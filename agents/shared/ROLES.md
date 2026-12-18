@@ -8,7 +8,7 @@ Back to [AGENTS.md](../../AGENTS.md). Session tiers (Master â†’ Main Sessions â†
 | **Claude Master Orchestrator** | tier 1, first session | triage, board, starts Main Sessions | task work of any kind |
 | **Claude Main Session** (the task's orchestrator) | tier 2, one per issue | debates the issue with Doug, briefs subagents, routes results, keeps its Pending list, writes STATUS.md | codes, runs tests, researches, reviews itself |
 | **Claude Researcher** | subagent | maps the repo, triages issues, root-cause traces, discovery | edits code |
-| **Claude Developer** | subagent, in the session's worktree | failing test, fix, checks, rebase on `origin/main` + conflict check, commit, push (`--force-with-lease` only on its branch), PR body + two comments, fixes findings | reviews its own work; merges |
+| **Claude Developer** | subagent, in the session's worktree | failing test, fix, checks, rebase on `origin/<default branch>` + conflict check, commit, push (`--force-with-lease` only on its branch), PR body + two comments, fixes findings | reviews its own work; merges |
 | **Claude Tester** | subagent | reproduces issues, runs suites and API checks on the worktree's port, evidence | fixes code |
 | **Claude Reviewer** | **fresh, clean-context** subagent or `claude -p` | reviews plans and PRs ([CLAUDE_REVIEWER](CLAUDE_REVIEWER.md)) | sees the Developer's chat; writes code; merges |
 | **Claude Merge helper** (optional) | background subagent | after Doug's ack: merge, check main, clean up | merges without the ack |

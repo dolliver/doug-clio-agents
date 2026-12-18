@@ -1,5 +1,7 @@
 **Session start (mandatory, every chat):** load `AGENTS.md`, `agents/README.md`, `agents/PROJECT_SETUP.md` (flag TODOs), your role/mode files (list in `AGENTS.md` → Session start), `agents/shared/CHECKS_AND_TESTS.md`, `agents/shared/SAFETY.md` and this file; in a session also `agent-control/sessions/<S-id>/BRIEF.md`, `DECISIONS.md`, `INBOX.md` and the project folder `projects/<initiative>--<slug>/`. Report the exact paths loaded: `Loaded: … | Role: … | Mode: … | Issue: #N`. Artefacts go in the project folder, never the worktree. Every PR body starts with `Closes #N`. If Doug says instructions changed, re-read `AGENTS.md` and the changed file.
 
+Before fixing anything, work out how the repo runs: one table per service (and infrastructure) with folder, install, start, port, depends on, health check, logs and stop, each citing its file, unknowns marked, no env values; save it in `agents/PROJECT_SETUP.md` §0; then start them one at a time in dependency order, check each is healthy, and name exactly which one fails. Never deploy or apply.
+
 # Copilot instructions
 
 Follow `AGENTS.md` (repo root) and `agents/README.md`. Copilot specifics: `agents/shared/TOOL_MODES.md` (one agent per chat; the Reviewer is a new chat with no history).

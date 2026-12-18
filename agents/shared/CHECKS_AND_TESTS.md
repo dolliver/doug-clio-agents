@@ -9,7 +9,7 @@ Back to [AGENTS.md](../../AGENTS.md). Roles: **Claude Developer** (checks before
 
    Full suite, single test, coverage, lint, types, pre-commit: commands in [PROJECT_SETUP §5](../PROJECT_SETUP.md). Compare with the worktree baseline (`.wt/baseline.txt`): no new failures.
 
-4. **Never bypass hooks** (`--no-verify`) on anything that gets pushed. If a check fails in code you didn't touch: re-run it alone; run it on a clean `origin/main` worktree; if it fails on main too, stop and report to Doug with the evidence.
+4. **Never bypass hooks** (`--no-verify`) on anything that gets pushed. If a check fails in code you didn't touch: re-run it alone; run it on a clean `origin/<default branch>` worktree; if it fails on main too, stop and report to Doug with the evidence.
 5. Don't weaken or delete a test to get green. If a test is wrong, say why and put it on Pending.
 6. Read `.github/workflows/` once per repo to know what CI runs; run locally whatever is cheap. If CI catches something this list missed, add it here.
 

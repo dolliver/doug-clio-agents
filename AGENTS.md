@@ -13,6 +13,11 @@ Every Main Session, subagent and Copilot chat, before any work:
 
 **If Doug says the instructions changed:** re-read AGENTS.md and the changed file before continuing (in a worktree, after `agents/scripts/wt-sync-kit`).
 
+## Work out how the repo runs (before fixing anything)
+Before fixing anything, work out how this repo runs. Read the compose files, Makefile, package.json scripts, Python config, .env.example, migrations and CI workflows. Give me a table per service (database, backend, frontend, worker): folder, install, start command, port, depends on, health check, logs, stop. Cite the file for each and mark unknowns, don't guess. Never print env values. Then start them one at a time in dependency order, checking each is healthy before the next, and tell me exactly which one fails if any does.
+
+The Master does this once per repo and saves the table in [agents/PROJECT_SETUP.md](agents/PROJECT_SETUP.md#0-how-this-repo-runs-the-master-fills-this-first); other sessions read it and only re-check what they need. Include infrastructure (queues, caches, storage, Terraform/Docker/K8s) in the table, and never deploy or apply.
+
 # Agent instructions: root file (AGENTS.md)
 
 The **single root file** for every coding agent: Claude Code reads it through `CLAUDE.md` (`@AGENTS.md`), Copilot through `.github/copilot-instructions.md`. Every rule lives in one file under [`agents/`](agents/README.md) and is linked from here; files link back, never copy.
@@ -60,7 +65,7 @@ Everything lives **under the main checkout**, git-excluded, so the opened folder
 | Orchestration loop, parallelism, timeboxes | [shared/ORCHESTRATION](agents/shared/ORCHESTRATION.md) |
 | Decisions and the Pending list | [shared/DECISIONS](agents/shared/DECISIONS.md) |
 | Validate before fixing | [shared/VALIDATE_FIRST](agents/shared/VALIDATE_FIRST.md) |
-| Worktrees, ports, leases | [shared/WORKTREES](agents/shared/WORKTREES.md) · [scripts/README](agents/scripts/README.md) |
+| Worktrees, ports, leases | [shared/WORKTREES](agents/shared/WORKTREES.md) · [scripts: what they do, how to adjust](agents/scripts/README.md) |
 | Checks, commits, Python rules, testing | [shared/CHECKS_AND_TESTS](agents/shared/CHECKS_AND_TESTS.md) |
 | Raising a PR | [shared/PR_PROCESS](agents/shared/PR_PROCESS.md) |
 | Review loop and the Reviewer prompt | [shared/REVIEW_LOOP](agents/shared/REVIEW_LOOP.md) · [shared/CLAUDE_REVIEWER](agents/shared/CLAUDE_REVIEWER.md) |

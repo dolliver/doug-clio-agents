@@ -4,6 +4,14 @@
 
 Back to [AGENTS.md](../AGENTS.md). Prefilled for a FastAPI shape (`uvicorn app.main:app`); every value is an example until confirmed.
 
+## 0. How this repo runs (the Master fills this first)
+Instruction: [AGENTS.md](../AGENTS.md#work-out-how-the-repo-runs-before-fixing-anything). One row per service and per piece of infrastructure. Cite `file:line` for each value. Unknown = "Evidence unavailable — reason — next action". Names of env variables only, never values.
+
+| Service | Folder | Install | Start | Port | Depends on | Health check | Logs | Stop | Source (file:line) |
+|---|---|---|---|---|---|---|---|---|---|
+| TODO: database | | | | | | | | | |
+| TODO: backend | | | | | | | | | |
+
 ## 1. Project type and framework   (TODO: confirm)
 Type: **FastAPI web API** (alternatives: Flask, Django, plain library, CLI).
 Detection checklist (Claude Researcher, 2 min):
@@ -70,7 +78,7 @@ pytest -s -k name                           # with breakpoint() in the code to d
 ## 6. Worktree overrides (read by `agents/scripts/wt.py`)
 `wt.py` reads the `env` block below (KEY=VALUE, `{port}` / `{db}` / `{path}` are filled in). Environment variables of the same name win.
 ```env
-WT_BASE_BRANCH=main
+WT_BASE_BRANCH=
 WT_BASE_PORT=8001
 WT_INSTALL_CMD=python -m venv .venv && . .venv/bin/activate && (pip install -q -e ".[dev]" || pip install -q -r requirements.txt)
 WT_RUN_CMD=uvicorn app.main:app --host 127.0.0.1 --port {port}
@@ -82,6 +90,6 @@ LEASE_HOURS=4
 
 ## 7. Known gotchas
 - Codespace forwarded ports are **private**; keep them that way. Use `127.0.0.1:<port>` from the terminal.
-- The default branch may be `main` or `master`: set `WT_BASE_BRANCH`; read `origin/main` in these docs as "the default branch".
+- The default branch may be `main` or `master`: an empty `WT_BASE_BRANCH` detects it, and `agents/scripts/wt.py base` prints it (e.g. `origin/master`). Set it only to build on another branch.
 - A new worktree lacks git-ignored files (`.env`, DB): `wt-up` copies `.env` and the kit; each worktree gets its own DB.
 - If the app ignores `DATABASE_URL`, find its settings variable and update §3 and §6.

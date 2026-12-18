@@ -1,22 +1,55 @@
-# Worktree scripts
+# Scripts: what they do and how to adjust them
 
-Back to [WORKTREES](../shared/WORKTREES.md). Plain bash + Python 3 standard library; no installs. Everything lands under the main checkout (found from any worktree via `git worktree list`), git-excluded: `agent-control/` (ledger.md, leases.json, sessions/) and `projects/<initiative>--<worktree-slug>/`. Worktrees: `WT_ROOT` (default `/workspaces/<repo>.worktrees`).
+Back to [AGENTS.md](../../AGENTS.md) · [WORKTREES](../shared/WORKTREES.md). Bash + Python 3 standard library, nothing to install. All logic is in **`wt.py`**; the `wt-*` files are 3-line shortcuts to it, and `install-kit.sh` only copies files. `<key>` = issue number (`12`), `issue-12` or the session label (`S1-issue-12`).
 
-| Command | Does |
-|---|---|
-| `agents/scripts/wt-up <issue> <slug> [--owner S1/Main] [--initiative issue-03] [--mode small\|full] [--no-server]` | lease a unique private port, create `/workspaces/<repo>.worktrees/issue-<nn>-<slug>` on `fix/<issue>-<slug>` from `origin/main`, venv + install + baseline, project folder + `worktree` symlink + INDEX row, start the server with its own DB |
-| `agents/scripts/wt-down <issue> [--force]` · `wt-down --all` | kill the server, remove the worktree, delete the branch if merged, release the lease. `--all` = kill switch |
-| `agents/scripts/wt-project <initiative> <worktree-slug> [--mode full]` | create/repair a project folder (all required files, `evidence/`, INDEX row) without a worktree |
-| `agents/scripts/wt-sync-kit <issue>` · `--all` | re-copy kit files from the main checkout into existing worktrees; then tell sessions to re-read |
-| `agents/scripts/wt.py register-session <S-id>\|--master [--id <id>] [--tab <name>]` | record the Claude session id in the LEDGER (auto-detect from the newest transcript for the cwd: best-effort) |
-| `agents/scripts/wt.py update <issue\|S-id> key=value …` | set mode, pr, subagents, status, owner, next; refreshes "last update" |
-| `agents/scripts/wt.py inbox <S-id\|MASTER> "<msg>" --from <S-id>` | append a timestamped line to that session's INBOX (locked) |
-| `agents/scripts/wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high\|medium\|low] [--implication T] -- <command…>` · `--note "<ref>"` | run + log evidence (redacted) to the project folder's EVIDENCE.md and evidence/; prints the E-id |
-| `agents/scripts/wt.py smoke <key> [/path]` | curl the worktree server; refuses unless its port is uniquely leased and the PID is alive |
-| `agents/scripts/wt.py pr-lint <body\|guide\|details> <file> [--issue N]` | quality bar, run before posting; exit 1 on a missing issue link or section, stub phrase, leftover placeholder, ID missing from the Evidence summary (or a row with empty cells), fewer than 4 test-case rows (body), local path. Length is only a warning |
-| `agents/scripts/wt.py pr-check <key>` | fetch the recorded PR's live body + both comments and run the same lint; must PASS before Ready for review |
-| `agents/scripts/wt.py check` | acceptance check: INDEX complete, required files + `evidence/` + resolving symlink per folder, no placeholder-only files, no artefacts in worktrees, ledger fields, every PR links its issue and passes pr-lint, no active old control path |
-| `agents/scripts/wt.py migrate [--from <old dir>]` | migrate the old `/workspaces/wt/_control` layout (leases, sessions, projects/small and full) into the canonical one, fill missing files, create symlinks, then run check |
-| `agents/scripts/wt-status` · `wt-status --set <issue> <status>` | regenerate and print `ledger.md` (dead PIDs, expired leases, STALE >10 min) (marks dead PIDs and expired leases) · change a row's status |
+## Scripts
+| Command | What it does | When | Changes on disk |
+|---|---|---|---|
+| `install-kit.sh <repo> [--repo\|--update\|--user]` | copies the kit, never overwrites (`--repo`); refreshes an earlier install but keeps `PROJECT_SETUP.md` (`--update`) | once per repo; after a new kit version | repo root files + `.git/info/exclude`; `--update`: old copies in `.kit-backup/`; `--user`: `~/doug-kit`, `~/.claude/CLAUDE.md` |
+| `wt-up <issue> <slug> [--owner S1/Main] [--initiative issue-03] [--mode small\|full] [--no-server]` | worktree from the default branch, unique port, own DB path, install, baseline tests, project folder, server | start of a task | `<repo>.worktrees/<slug>`, branch `fix/<issue>-<slug>`, `projects/`, `agent-control/` |
+| `wt-down <key> [--force]` · `--all` | stops the server, removes the worktree, deletes the branch if merged, releases the lease | end of a task; `--all` = kill switch | removes the worktree; keeps the project folder |
+| `wt-status [--set <key> <status>]` | reconciles ports and rewrites the ledger | any time | `agent-control/ledger.md` |
+| `wt-project <initiative> <slug> [--mode full]` | creates or repairs a project folder without a worktree | planning only | `projects/` |
+| `wt-sync-kit <key>` · `--all` | copies changed kit files into existing worktrees | after editing the kit | untracked kit files in the worktrees |
+| `wt.py register-session <S-id>\|--master [--id <id>]` · `inbox <S-id\|MASTER> "<msg>"` · `update <key> field=value` | session ids, messages, ledger fields (mode, pr, subagents, status, owner, next) | every stage | `agent-control/` |
+| `wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence C] [--implication T] -- <command>` · `--note "<ref>"` | runs and logs a check, secrets redacted, prints the ID | every finding | project folder: `EVIDENCE.md`, `evidence/` |
+| `wt.py pr-lint <body\|guide\|details> <file> [--issue N]` | PR text quality bar; exit 1 on a problem | before posting | nothing |
+| `wt.py pr-check <key>` | the same lint on the live PR body and both comments | before Ready for review | nothing |
+| `wt.py smoke <key> [/path]` · `base` | calls the worktree's server, if its port is uniquely leased · prints the detected default branch | after start · any time | ledger · nothing |
+| `wt.py check` · `migrate [--from <dir>]` | checks the whole layout · migrates the old layout (`/workspaces/wt/_control`) into this one | end of a task · once | check: nothing; migrate: `projects/`, `agent-control/` |
 
-Configuration (run/install/test commands, base branch, port base, DB URL, caps) comes from the `env` block in [PROJECT_SETUP.md §6](../PROJECT_SETUP.md); environment variables override it. The server gets `PORT` and `DATABASE_URL`; logs go to `<worktree>/.wt/server.log`; the baseline test run to `<worktree>/.wt/baseline.txt`.
+## Adjust for this repo
+**First change the `env` block in [PROJECT_SETUP §6](../PROJECT_SETUP.md).** Environment variables of the same name win. Built-in defaults:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WT_ROOT` | `<repo>.worktrees` next to the repo | where worktrees go |
+| `WT_BASE_BRANCH` | empty = detect (`origin/HEAD`, `origin/main`, `origin/master`, current branch) | branch to start from |
+| `WT_BASE_PORT` | `8001` | first port to lease |
+| `WT_INSTALL_CMD` | venv + `pip install -e ".[dev]"` | runs once in the new worktree; add migrate and seed here with `&&` |
+| `WT_RUN_CMD` | `uvicorn app.main:app --host 127.0.0.1 --port {port}` | server; `{port}`, `{db}`, `{path}` are filled in; it also gets `PORT` and `DATABASE_URL` |
+| `WT_TEST_CMD` | `pytest -q` | baseline, saved in `.wt/baseline.txt` |
+| `WT_DATABASE_URL` | `sqlite:///{db}` | `{db}` = `<worktree>/.wt/dev.db` |
+| `MAX_RUNNING` · `LEASE_HOURS` · `STALE_MIN` | `3` · `4` · `10` | running servers · lease length · minutes before STALE |
+
+The install command doesn't get `DATABASE_URL`, so a seed step names it: `… && DATABASE_URL=sqlite:///.wt/dev.db python -m app.seed`.
+
+**Edit `wt.py` only if the config can't express it.** Who owns what: worktree creation `up()`, `base_ref()`, removal `down()` · ports `next_port()`, `reconcile_ports()` · server `start()`, `stop()` · database path `up()`, URL `DB_URL` · kit copy `copy_kit()` · ledger `write_ledger()` · project files `project_files()` · evidence `evidence()`, `redact()` · PR text `lint()`, `SECTIONS`, `pr_problems()` · acceptance `check()`.
+
+## After any edit
+1. `python3 agents/scripts/wt.py` prints the usage (so the file still loads).
+2. Try it on a throwaway: `wt-up 999 kit-test`, `wt.py smoke 999 /`, `wt.py check`, then `wt-down 999 --force` (its branch was never pushed, so a plain `wt-down` refuses). Delete `projects/issue-999--issue-999-kit-test/` and its line in `projects/INDEX.md`.
+3. `wt-sync-kit --all`, then tell running sessions to re-read the changed file.
+4. Record the change and the reason in the project folder's `DECISIONS.md`.
+
+## Don't weaken
+Secret redaction · refusing to remove a worktree with uncommitted or unpushed work · stopping only PIDs it started · one port per lease · `pr-lint` failures: fix the PR text, not the lint.
+
+## Without the scripts
+```bash
+git fetch origin && git worktree add ../<repo>.worktrees/<slug> -b fix/<issue>-<slug> origin/<default branch>
+cp -R AGENTS.md CLAUDE.md agents .github ../<repo>.worktrees/<slug>/        # only if the kit isn't tracked by git
+python3 -c "import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1])"   # a free port
+cd ../<repo>.worktrees/<slug> && mkdir -p .wt && DATABASE_URL=sqlite:///.wt/dev.db PORT=<port> <start command>
+```
+Keep `.wt/`, `projects/` and `agent-control/` in `.git/info/exclude`. Write port, PID and branch in `agent-control/ledger.md` by hand. Log evidence by hand in the project folder's `EVIDENCE.md`: ID, time, commit, command, exit code, key output, what it means; no secrets. When done: stop your own PID, then `git worktree remove`.

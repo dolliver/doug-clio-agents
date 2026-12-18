@@ -15,6 +15,7 @@ Usage:
   wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
   wt.py sync-kit <key>|--all
   wt.py migrate [--from <old control dir>]       migrate the old /workspaces/wt/_control layout to the canonical one
+  wt.py base                                     print the branch worktrees start from, e.g. origin/master
   wt.py check                                    verify the acceptance criteria
 <key> = issue number, initiative id (issue-03), session label (S1-issue-03) or worktree slug."""
 import fcntl, glob, json, os, re, signal, socket, subprocess, sys
@@ -281,8 +282,17 @@ def reconcile_ports(reg):
 
 # ---- worktree lifecycle ----
 def base_ref():
-    if BASE_BRANCH: return f"origin/{BASE_BRANCH}"
-    return "origin/main" if sh("git rev-parse -q --verify origin/main", cwd=MAIN, check=False).returncode == 0 else "origin/master"
+    """Branch new worktrees start from: WT_BASE_BRANCH if it exists, else origin/HEAD, origin/main, origin/master, else the main checkout's branch."""
+    ok = lambda ref: ref and sh(f'git rev-parse -q --verify "{ref}^{{commit}}"', cwd=MAIN, check=False).returncode == 0
+    out = lambda cmd: sh(cmd, cwd=MAIN, check=False).stdout.strip()
+    want = BASE_BRANCH[7:] if BASE_BRANCH.startswith("origin/") else BASE_BRANCH
+    if want:
+        for ref in (f"origin/{want}", want):
+            if ok(ref): return ref
+    found = next((ref for ref in (out("git symbolic-ref -q --short refs/remotes/origin/HEAD"), "origin/main", "origin/master", out("git symbolic-ref -q --short HEAD"), "HEAD") if ok(ref)), None)
+    if not found: sys.exit("no commit to start a worktree from (empty repo?)")
+    if want: print(f"WT_BASE_BRANCH={want} does not exist in this repo; using {found}. Clear it in agents/PROJECT_SETUP.md section 6 to detect the branch.", file=sys.stderr)
+    return found
 KIT_FILES = ("AGENTS.md", "CLAUDE.md", "agents", ".github/copilot-instructions.md", ".github/prompts", ".claude/settings.json")
 def tracked(f): return sh(f'git ls-files --error-unmatch "{f}"', cwd=MAIN, check=False).returncode == 0
 def copy_kit(path):
@@ -305,7 +315,13 @@ def up(issue, slug, owner, initiative, mode, server):
                    project=f"{initiative}--{wt_slug}", status="leased", started=iso(now()), updated=iso(now()), expires=iso(now() + timedelta(hours=LEASE_HOURS)))
         reg.rows.append(row); reg.save()
     os.makedirs(WT_ROOT, exist_ok=True)
-    sh("git fetch -q origin", cwd=MAIN); sh(f'git worktree add -q "{path}" -b {row["branch"]} {base_ref()}', cwd=MAIN)
+    if sh("git fetch -q origin", cwd=MAIN, check=False).returncode: print("warning: git fetch origin failed; building on the last fetched state", file=sys.stderr)
+    try:
+        g = sh(f'git worktree add -q "{path}" -b "{row["branch"]}" --no-track "{base_ref()}"', cwd=MAIN, check=False)
+        if g.returncode: sys.exit(f"git worktree add failed, nothing was leased or created:\n{g.stderr.strip()}")
+    except SystemExit:
+        with Registry() as reg: reg.rows = [x for x in reg.rows if not (x["initiative"] == initiative and x["started"] == row["started"])]; reg.save()
+        raise
     os.makedirs(os.path.join(path, ".wt"), exist_ok=True)
     if os.path.exists(os.path.join(MAIN, ".env")): sh(f'cp "{MAIN}/.env" "{path}/.env"')
     copy_kit(path)
@@ -633,5 +649,6 @@ if __name__ == "__main__":
         if not a: sys.exit(__doc__)
         sync_kit(a[0])
     elif cmd == "migrate": sys.exit(0 if migrate(opt("--from")) else 1)
+    elif cmd == "base": print(base_ref())
     elif cmd == "check": sys.exit(0 if check() else 1)
     else: sys.exit(__doc__)

@@ -11,7 +11,7 @@ Use the full process ([FULL_PROJECT](../full-project/FULL_PROJECT.md)) only when
 A small task skips only the big-project overhead: discovery write-ups, the initiative folder and its planning/tracking files, large test plans. **Every PR still goes through the full cycle:** validate → worktree → failing test → fix → checks → commit → push → PR body + AI reviewer guide + engineering details → **Claude Reviewer** until APPROVED → Doug's ack → merge → verify. Skip a step only when Doug says so for that task.
 
 ## Do (same standards as big projects; each rule lives at its link)
-1. **Investigate and find the root cause fast,** on latest `origin/main` → [WORKTREES](../shared/WORKTREES.md).
+1. **Investigate and find the root cause fast,** on latest `origin/<default branch>` → [WORKTREES](../shared/WORKTREES.md).
 2. **Validate first:** reproduce, impact, perspective as a Pending item; no code until Doug acks → [VALIDATE_FIRST](../shared/VALIDATE_FIRST.md).
 3. **Debate first:** nothing new starts without Doug's go. Say what you found in a few lines (cause, evidence, planned fix). Ask before building if the fix is bigger than expected → [DECISIONS](../shared/DECISIONS.md).
 4. **Worktree, port and lease** → [WORKTREES](../shared/WORKTREES.md).
