@@ -19,8 +19,8 @@ Project folder: /workspaces/<repo>/projects/issue-<nn>--issue-<nn>-<slug>/ (upda
 Known so far: <triage notes with E-ids, suspected file:line, siblings>
 Decided: <D-n choices that apply>
 Parallelism: ≤4 subagents, ≤3 running servers; stay available for steering.
-Timeboxes: validate 5 · fix 10 · review 5 · PR 3 (min)
-Rules: validate first and put the ack on Pending; every PR body starts with `Closes #<nn>`; every claim cites E-ids.
+Timeboxes: validate 5–8 · fix + 3–5 variations 15 · PR text 8–10 · review 5 (min)
+Rules: validate first and put the ack on Pending; every PR body starts with `Closes #<nn>`; every finding is explained in words, then its ID; `wt.py pr-lint` before posting, `wt.py pr-check` PASS before Ready for review.
 Report: agent-control/sessions/S<n>-issue-<nn>/STATUS.md after every step + `wt.py update issue-<nn> status=… subagents=… next=…`.
 ```
 - Launch: `cd /workspaces/<repo>.worktrees/issue-<nn>-<slug> && claude --dangerously-skip-permissions "Read /workspaces/<repo>/agent-control/sessions/S<n>-issue-<nn>/BRIEF.md and follow it"`.

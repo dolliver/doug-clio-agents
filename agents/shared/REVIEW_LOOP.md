@@ -15,12 +15,12 @@ claude -p "Read agents/shared/CLAUDE_REVIEWER.md and follow it. Review PR #<n> (
 - While a review runs, the Developer makes no changes in that worktree.
 
 ## Rounds
-1. Developer posts `## Ready for review (round 1)`; Orchestrator starts the Reviewer with the request (round, head SHA, what changed, local checks, CI state).
+1. After `wt.py pr-check` PASS, the Developer posts `## Ready for review (round 1)` ([templates and examples](../templates/REVIEW_POSTS.md)); Orchestrator starts the Reviewer with the request (round, head SHA, what changed, local checks, CI state).
 2. Reviewer posts each finding (inline where possible) and one verdict comment: `## Claude Reviewer verdict: APPROVED | CHANGES REQUESTED (round n)`.
 3. **CHANGES REQUESTED:** a Developer fixes each finding (or answers `Not changing: <reason>`), replies on each thread with `Fixed in <sha>: …`, resolves it, re-runs checks, rebases if behind, then posts `## Ready for re-review (round n+1)` (before CI finishes; keep fixing CI after). Orchestrator starts a **new** fresh Reviewer. Repeat.
 4. **APPROVED with leftovers** (P3s, nits): fix or answer them first, then one more round. Only an APPROVED with nothing open goes to Doug.
 5. **APPROVED, nothing open:** tell Doug right away (PR link + one line) and add it to the merge list ([MERGE_GATE](MERGE_GATE.md)).
-6. When a fix round changes what the PR does, update the body (still leader-level) and the guide.
+6. When a fix round changes what the PR does, update the body, the guide and the engineering details, and run `wt.py pr-check` again.
 
 **Small tasks:** one round by default; a second only after CHANGES REQUESTED. After 2 rounds with open P1/P2s, put a decision on Pending (keep going / narrow / park).
 

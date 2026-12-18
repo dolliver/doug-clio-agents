@@ -12,7 +12,7 @@ An issue is a claim, not a fact. Before any code changes:
 
 ```
 #<issue> <title>: REAL | NOT REPRODUCED | PARTLY
-Evidence: E<n> <test or command> → <one-line result>   (logged with `wt.py evidence`, [EVIDENCE](EVIDENCE.md))
+Evidence: <what it showed, in words> (E-<nnn>: <test or command> → <key output>)   (logged with `wt.py evidence`, [EVIDENCE](EVIDENCE.md))
 Impact: <who, how bad, how often>
 Root cause: <file:line, one line>
 Fix: <smallest change>   Risk: <low/med/high, why>

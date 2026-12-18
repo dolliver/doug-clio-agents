@@ -8,7 +8,7 @@ Back to [DECISIONS](../shared/DECISIONS.md).
 - Options: a) <option> · b) <option> · c) park
 - Trade-offs: a) <risk/cost> · b) <risk/cost> · c) <what we lose / when to revisit>
 - Recommendation: <letter>, because <one line, numbers if any>
-- Evidence IDs: E<n>, E<m> (claims without an E-id are UNVERIFIED)
+- Evidence IDs: <finding in words> (E-<nnn>) (claims without an E-id are UNVERIFIED)
 - User choice: <filled when Doug answers "D-<n> b">
 - Reason: <Doug's reason, or the recommendation's if he just picked it>
 ```

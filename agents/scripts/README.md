@@ -13,8 +13,9 @@ Back to [WORKTREES](../shared/WORKTREES.md). Plain bash + Python 3 standard libr
 | `agents/scripts/wt.py inbox <S-id\|MASTER> "<msg>" --from <S-id>` | append a timestamped line to that session's INBOX (locked) |
 | `agents/scripts/wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high\|medium\|low] [--implication T] -- <command…>` · `--note "<ref>"` | run + log evidence (redacted) to the project folder's EVIDENCE.md and evidence/; prints the E-id |
 | `agents/scripts/wt.py smoke <key> [/path]` | curl the worktree server; refuses unless its port is uniquely leased and the PID is alive |
-| `agents/scripts/wt.py pr-check <key>` | the recorded PR's body must contain `Closes #N` / `Refs #N` for the initiative's issue |
-| `agents/scripts/wt.py check` | acceptance check: INDEX complete, required files + `evidence/` + resolving symlink per folder, no placeholder-only files, no artefacts in worktrees, ledger fields, every PR links its issue, no active old control path |
+| `agents/scripts/wt.py pr-lint <body\|guide\|details> <file> [--issue N]` | quality bar, run before posting; exit 1 on a missing issue link or section, stub phrase, leftover placeholder, ID missing from the Evidence summary (or a row with empty cells), fewer than 4 test-case rows (body), local path. Length is only a warning |
+| `agents/scripts/wt.py pr-check <key>` | fetch the recorded PR's live body + both comments and run the same lint; must PASS before Ready for review |
+| `agents/scripts/wt.py check` | acceptance check: INDEX complete, required files + `evidence/` + resolving symlink per folder, no placeholder-only files, no artefacts in worktrees, ledger fields, every PR links its issue and passes pr-lint, no active old control path |
 | `agents/scripts/wt.py migrate [--from <old dir>]` | migrate the old `/workspaces/wt/_control` layout (leases, sessions, projects/small and full) into the canonical one, fill missing files, create symlinks, then run check |
 | `agents/scripts/wt-status` · `wt-status --set <issue> <status>` | regenerate and print `ledger.md` (dead PIDs, expired leases, STALE >10 min) (marks dead PIDs and expired leases) · change a row's status |
 

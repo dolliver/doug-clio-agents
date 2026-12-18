@@ -8,5 +8,11 @@ If links aren't followed, these five rules still apply:
 1. Start every task with "Small task or full project?" and recommend small task.
 2. Validate before fixing: reproduce, show impact, ask for an ack. Collect decisions as numbered 5-part items with a recommendation; keep working on what doesn't depend on them.
 3. Never work on main: one worktree, port and DB per issue (`agents/scripts/wt-up <issue>`). Failing test first; `pytest -q` and `ruff` green with output shown.
-4. PR body for leaders/PMs, plus comments `## AI reviewer guide` and `## Engineering details`; sign every post `— Copilot <Role> (AI)`. Review in a new chat with `agents/templates/REVIEW_REQUEST.md`; no merge without Doug's ack.
+4. PR body plus comments `## AI reviewer guide` and `## Engineering details`; sign every post `— Copilot <Role> (AI)`. Review in a new chat with `agents/templates/REVIEW_REQUEST.md`; no merge without Doug's ack.
 5. Safety: no force push, never print secrets, ports private, report failures plainly.
+
+**PR text and tests, in short (rules: [PR_PROCESS](../agents/shared/PR_PROCESS.md); example: [PR_BODY_GOOD](../agents/templates/examples/PR_BODY_GOOD.md)):**
+- The body starts with `Closes #N`, then: Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback. Body and both comments each make sense to someone who can't open our files; never "see the PR comment".
+- Evidence IDs are never alone: say what was found, then `(local evidence E-021)`, and end with a table: ID | What we ran or read | What it showed | What it means.
+- Test the reported bug plus 3–5 different variations, before and after the fix, and show them in a table. Another bug found = a separate issue.
+- Run `agents/scripts/wt.py pr-lint <body|guide|details> <file> --issue N` before posting, and `wt.py pr-check <key>` before `## Ready for review`. Both must PASS.

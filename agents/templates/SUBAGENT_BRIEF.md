@@ -11,7 +11,9 @@ Context: issue #<n>; files <paths>; ruled out: <…>; decided: <D1 a …>.
 Where: worktree /workspaces/<repo>.worktrees/<slug> on <branch>, port <p>, DB <path>. May touch: <files>. Never: main, other worktrees, other PRs.
 Rules: <repo>/agents/shared/CHECKS_AND_TESTS.md, SAFETY.md; failing test first; sign GitHub posts "— Claude <Role> (AI)"; never merge.
 Write-back (before returning): findings into /workspaces/<repo>/projects/<initiative>--<slug>/ (FINDINGS/TEST_PLAN/REVIEW rows) and every claim via `wt.py evidence <key> … --source --observation --confidence --implication`; never write artefacts in the worktree.
-Evidence for the PR: <what the AI reviewer guide must cite>.
-Report (≤10 lines): result, E-ids (no unsupported claims), files changed, SHA / PR URL, blockers, decisions needed (5-part, with recommendation).
+Edge cases (Tester/Developer): reproduction + 3–5 distinct variations, before and after the fix; other bugs found = separate issue, not fixed here.
+PR text (Developer): read agents/templates/examples/*_GOOD.md first; pr-lint PASS before posting, pr-check PASS before Ready for review.
+Evidence for the PR: <findings the three texts must explain>.
+Report (≤10 lines): result, findings in words with their IDs (no unsupported claims), files changed, SHA / PR URL, blockers, decisions needed (5-part, with recommendation).
 ```
 Full project adds: initiative path ("read 00_HANDOFF and README first"), spec section, T-ids, write-back (tracker row, handoff row, `_work/_report_<task>.md`).

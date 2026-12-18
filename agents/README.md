@@ -3,7 +3,7 @@
 Back to [AGENTS.md](../AGENTS.md).
 
 ## Summary
-A portable way of working with coding agents, from my real process, tuned for a fast, timeboxed session on a Python repo in a Codespace. **Three tiers:** a **Claude Master Orchestrator** triages issues, keeps the board and the Pending-on-Doug list, and starts one **Claude Main Session** per issue; each Main Session runs **subagents** (Claude Researcher, Tester, Developer, Merge helper, and a fresh-context **Claude Reviewer**). Every task starts with the **mode gate** (small task, the default, or full project with discovery, plan, tracker and hand-over). Issues are **validated first** (reproduce, impact) and fixed only after an **ack**; decisions queue as numbered 5-part items with a recommendation, so work never blocks on me. Each issue gets its **own worktree, port and DB**, leased in one registry outside the repo. Every PR has a **body for leaders/PMs** plus two engineering comments (**AI reviewer guide**, **Engineering details**), goes through **Developer ↔ Reviewer rounds** until APPROVED, and merges only through the **merge gate** (my ack). Works with the **Claude Code CLI** (default) or **GitHub Copilot** ([TOOL_MODES](shared/TOOL_MODES.md)).
+A portable way of working with coding agents, from my real process, tuned for a fast, timeboxed session on a Python repo in a Codespace. **Three tiers:** a **Claude Master Orchestrator** triages issues, keeps the board and the Pending-on-Doug list, and starts one **Claude Main Session** per issue; each Main Session runs **subagents** (Claude Researcher, Tester, Developer, Merge helper, and a fresh-context **Claude Reviewer**). Every task starts with the **mode gate** (small task, the default, or full project with discovery, plan, tracker and hand-over). Issues are **validated first** (reproduce, impact) and fixed only after an **ack**; decisions queue as numbered 5-part items with a recommendation, so work never blocks on me. Each issue gets its **own worktree, port and DB**, leased in one registry (`agent-control/`, git-excluded). Every PR has a **body any reader understands** plus two engineering comments (**AI reviewer guide**, **Engineering details**), goes through **Developer ↔ Reviewer rounds** until APPROVED, and merges only through the **merge gate** (my ack). Works with the **Claude Code CLI** (default) or **GitHub Copilot** ([TOOL_MODES](shared/TOOL_MODES.md)).
 
 ## Folder tree
 ```
@@ -38,7 +38,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/INTERVIEW_FLOW.md            60–90 min run order + talking points
   agents/shared/MERGE_GATE.md                APPROVED + CI + Doug's ack → merge
   agents/shared/ORCHESTRATION.md             autonomous loop, parallelism, timeboxes
-  agents/shared/PR_PROCESS.md                PR body (leaders/PMs) + 2 engineering comments
+  agents/shared/PR_PROCESS.md                PR quality bar, body + 2 comments, lint → post → check
   agents/shared/REVIEW_LOOP.md               Developer ↔ fresh Reviewer rounds
   agents/shared/ROLES.md                     Claude roles and what each never does
   agents/shared/SAFETY.md                    pre-flight, git, secrets, caps, ports, honesty
@@ -61,8 +61,13 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/templates/HANDOFF.md                full project: live hand-over
   agents/templates/INBOX.md                  INBOX format and rules
   agents/templates/MASTER_BOARD.md           Master board
-  agents/templates/PR_BODY.md                PR body (leader/PM level)
+  agents/templates/PR_BODY.md                PR body template
   agents/templates/REVIEW_REQUEST.md         whole prompt for a fresh Reviewer
+  agents/templates/examples/PR_BODY_GOOD.md  worked example: full PR body for a small fix
+  agents/templates/examples/PR_BODY_BAD.md   bad example and why it fails
+  agents/templates/examples/AI_REVIEWER_GUIDE_GOOD.md worked example: comment 1
+  agents/templates/examples/ENGINEERING_DETAILS_GOOD.md worked example: comment 2
+  agents/templates/REVIEW_POSTS.md           Ready for review + verdict: templates and examples
   agents/templates/SESSION_BRIEF.md          Master → Main Session brief
   agents/templates/SESSION_STATUS.md         Main Session → Master status
   agents/templates/STATUS_AND_PENDING.md     status reply + Pending on Doug
@@ -73,7 +78,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   projects/INDEX.md                                    one row per initiative: folder link, mode, status
   projects/<initiative>--<worktree-slug>/              e.g. issue-03--issue-03-validation/ (flat; mode is in README.md)
     README.md STATUS.md SUMMARY.md FINDINGS.md TEST_PLAN.md TRACKER.md EVIDENCE.md DECISIONS.md REVIEW.md
-    evidence/                                          raw outputs (E<n>-<slug>.txt)
+    evidence/                                          raw outputs (E-<nnn>-<slug>.txt)
     worktree -> /workspaces/<repo>.worktrees/<slug>    symlink, visibility only; artefacts never go in the worktree
   agent-control/ledger.md                              THE human source of truth: Master id, Main Session ids, subagents, issue, PR, worktree, port, status, E/D ids, next action
   agent-control/leases.json                            machine registry (only wt.py writes it)
@@ -117,7 +122,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/INTERVIEW_FLOW.md](../agents/shared/INTERVIEW_FLOW.md) | 60–90 min run order + talking points |
 | [agents/shared/MERGE_GATE.md](../agents/shared/MERGE_GATE.md) | APPROVED + CI + Doug's ack → merge |
 | [agents/shared/ORCHESTRATION.md](../agents/shared/ORCHESTRATION.md) | autonomous loop, parallelism, timeboxes |
-| [agents/shared/PR_PROCESS.md](../agents/shared/PR_PROCESS.md) | PR body (leaders/PMs) + 2 engineering comments |
+| [agents/shared/PR_PROCESS.md](../agents/shared/PR_PROCESS.md) | PR quality bar, body + 2 comments, lint → post → check |
 | [agents/shared/REVIEW_LOOP.md](../agents/shared/REVIEW_LOOP.md) | Developer ↔ fresh Reviewer rounds |
 | [agents/shared/ROLES.md](../agents/shared/ROLES.md) | Claude roles and what each never does |
 | [agents/shared/SAFETY.md](../agents/shared/SAFETY.md) | pre-flight, git, secrets, caps, ports, honesty |
@@ -140,8 +145,13 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/templates/HANDOFF.md](../agents/templates/HANDOFF.md) | full project: live hand-over |
 | [agents/templates/INBOX.md](../agents/templates/INBOX.md) | INBOX format and rules |
 | [agents/templates/MASTER_BOARD.md](../agents/templates/MASTER_BOARD.md) | Master board |
-| [agents/templates/PR_BODY.md](../agents/templates/PR_BODY.md) | PR body (leader/PM level) |
+| [agents/templates/PR_BODY.md](../agents/templates/PR_BODY.md) | PR body template |
 | [agents/templates/REVIEW_REQUEST.md](../agents/templates/REVIEW_REQUEST.md) | whole prompt for a fresh Reviewer |
+| [agents/templates/examples/PR_BODY_GOOD.md](../agents/templates/examples/PR_BODY_GOOD.md) | worked example: full PR body for a small fix |
+| [agents/templates/examples/PR_BODY_BAD.md](../agents/templates/examples/PR_BODY_BAD.md) | bad example and why it fails |
+| [agents/templates/examples/AI_REVIEWER_GUIDE_GOOD.md](../agents/templates/examples/AI_REVIEWER_GUIDE_GOOD.md) | worked example: comment 1 |
+| [agents/templates/examples/ENGINEERING_DETAILS_GOOD.md](../agents/templates/examples/ENGINEERING_DETAILS_GOOD.md) | worked example: comment 2 |
+| [agents/templates/REVIEW_POSTS.md](../agents/templates/REVIEW_POSTS.md) | Ready for review + verdict: templates and examples |
 | [agents/templates/SESSION_BRIEF.md](../agents/templates/SESSION_BRIEF.md) | Master → Main Session brief |
 | [agents/templates/SESSION_STATUS.md](../agents/templates/SESSION_STATUS.md) | Main Session → Master status |
 | [agents/templates/STATUS_AND_PENDING.md](../agents/templates/STATUS_AND_PENDING.md) | status reply + Pending on Doug |

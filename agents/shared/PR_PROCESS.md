@@ -2,16 +2,29 @@
 
 Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Developer**. Applies to small tasks and full projects.
 
-## Who reads what (explicit)
-- **PR body = engineering leader / project manager level.** What, why, impact, risk, how verified, rollout. A reader with none of our context understands it in 30 seconds. → [templates/PR_BODY.md](../templates/PR_BODY.md)
-- **Comment 1, `## AI reviewer guide` = engineering level**, written for the Claude Reviewer (and any AI or human reviewer): intent, files, invariants, what to check, evidence, test commands, decisions and internal references. → [templates/AI_REVIEWER_GUIDE.md](../templates/AI_REVIEWER_GUIDE.md)
-- **Comment 2, `## Engineering details` = engineering level**, for human engineers: root cause, design choices, trade-offs, edge cases, test matrix, follow-ups. → [templates/ENGINEERING_DETAILS.md](../templates/ENGINEERING_DETAILS.md)
+## Who reads what
+Every reader is on GitHub and **can't open our project folder, evidence log or chat**. Each of the three texts must make sense alone.
+- **PR body = anyone, from a project manager to a new engineer.** What users saw, what changed, why, risk, how it was tested. → [template](../templates/PR_BODY.md) · [worked example](../templates/examples/PR_BODY_GOOD.md) · [bad example](../templates/examples/PR_BODY_BAD.md)
+- **Comment 1, `## AI reviewer guide` = the reviewer, AI or human.** → [template](../templates/AI_REVIEWER_GUIDE.md) · [worked example](../templates/examples/AI_REVIEWER_GUIDE_GOOD.md)
+- **Comment 2, `## Engineering details` = human engineers.** → [template](../templates/ENGINEERING_DETAILS.md) · [worked example](../templates/examples/ENGINEERING_DETAILS_GOOD.md)
+
+**Read the worked example before writing.** It is the expected level for a *small* fix.
+
+## Quality bar (checked by `wt.py pr-lint`; don't skip it)
+1. **All sections, in this order:** `Closes #N` · Human, read this · What changed · Why · Impact and risk · How it was tested · Evidence summary · Rollback.
+2. **Start with the user.** What they saw, with one real example and numbers, before any file name.
+3. **Explain, then cite.** An evidence ID never stands alone: "Page 1 skipped the first 25 matters; the test got `m8` instead of `m1` (local evidence E-021)". Not "pagination corrected (E-021)".
+4. **End with the Evidence summary table** in the body, and in every comment that uses IDs: ID | What we ran or read | What it showed (key output quoted) | What it means. Every ID used above is in it.
+5. **Show before and after.** At least four test rows: the reported bug plus three variations (aim for 3–5, [picker list](CHECKS_AND_TESTS.md#edge-cases-pick-3-5-variations)), each with input, old result, new result and test name.
+6. **Be honest about gaps.** Name every failing test and show it fails on `main` too, or don't call it unrelated. Say what wasn't tested and which obvious variation was skipped, and why.
+7. **No stubs.** Never "See the PR comment", "See the body" or "recorded in E-024". Say it where you are.
+8. **Scale with the change; no padding.** Every line adds a fact. The linter only warns about length; never add words to silence it.
 
 ## Link the original issue (every PR)
 - The PR body has `Closes #N` (GitHub's closing keyword: merging closes the issue) or `Refs #N` for partial work, **near the top**, one line per issue. The title may end with `(#N)`.
 - Both comments (`## AI reviewer guide`, `## Engineering details`) reference `#N` too.
 - Record the PR: `wt.py update <key> pr=<url>`; the ledger row shows the issue `#N` and the PR URL. The project folder's README, STATUS and SUMMARY carry the issue link.
-- Check before asking for review: `agents/scripts/wt.py pr-check <key>` (reads `gh pr view --json body`; must contain `#N`). `wt.py check` verifies every PR in the ledger via `gh pr view <pr> --json closingIssuesReferences,body`.
+- Check before asking for review: `agents/scripts/wt.py pr-check <key>` (issue link plus the whole quality bar, on the live body and comments). `wt.py check` does the same for every PR in the ledger.
 
 ## Conflict check (every PR, every update)
 - Before opening or updating a PR: `git fetch origin && git rebase origin/main` (or merge, if the repo prefers merges). Resolve conflicts **in the worktree**, re-run the full tests and lint, then push. `git push --force-with-lease` only on the feature branch, never on main.
@@ -22,24 +35,25 @@ Back to [AGENTS.md](../../AGENTS.md). Role: **Claude Developer**. Applies to sma
 ## Steps
 1. **Rebase on `origin/main`** right before raising the PR, and with every later push, so it's never stale. Conflict-free; for a stacked PR, retarget to `main` if the parent merged.
 2. **Nothing machine-specific in the repo:** no home paths, Codespace names, personal scripts or local cache paths in code, comments, docs or fixtures. Check: `git diff origin/main... | grep -E '^\+' | grep -nE '/home/|/workspaces/|/Users/'` prints nothing (unless the repo already uses that path).
-3. Raise it **ready for review**, not draft, using the repo's PR template if it has one plus the house style (sections that would say "None" are left out):
+3. **Write all three texts first**, from the templates, in files outside the repo. If the repo has its own PR template, keep its required parts and add our sections. Re-read `gh pr diff` or `git diff origin/main...` while writing, so the text matches the code. Rules beyond the quality bar:
+   - Say what a decision *was* and why, never "per D-4". No finding IDs (`R-…`), step or batch labels, tracker file names, reviewer verdicts, merge process or local paths in the body.
+   - Each text ends with the signature ([GITHUB_MARKERS](GITHUB_MARKERS.md)).
+4. **Lint until all three PASS, before anything is posted:**
+```bash
+agents/scripts/wt.py pr-lint body    /tmp/pr_body.md    --issue <N>
+agents/scripts/wt.py pr-lint guide   /tmp/pr_guide.md   --issue <N>
+agents/scripts/wt.py pr-lint details /tmp/pr_details.md --issue <N>
+```
+   A FAIL means a reader would be missing something: fix the text. Never fill a row or section with an invented fact to get a PASS. If a fact is missing, go and get it, or say plainly that it wasn't checked.
+5. **Post** the PR (ready for review, not draft) and both comments straight away, without waiting for CI:
 ```bash
 git push -u origin HEAD
-gh pr create --title "fix(scope): <subject> (#N)" --body-file /tmp/pr_body.md   # body starts with "Closes #N"
-agents/scripts/wt.py update <key> pr=<url> && agents/scripts/wt.py pr-check <key>
+gh pr create --title "fix(scope): <subject> (#N)" --body-file /tmp/pr_body.md
+gh pr comment <n> --body-file /tmp/pr_guide.md
+gh pr comment <n> --body-file /tmp/pr_details.md
+agents/scripts/wt.py update <key> pr=<url>
 ```
-4. **PR body rules (for leaders/PMs):**
-   - Open with 1–3 plain sentences: the bigger goal, then this PR's piece of it (and what's left for other PRs).
-   - **Say it, don't reference it:** state what a decision *was* and why, never "per D4".
-   - **Banned in the body** (they go in the AI reviewer guide): decision IDs, review finding IDs (`R-…`), step/batch labels, initiative or tracker file names, reviewer verdict references, local paths.
-   - **"How it was verified" cites E-ids and quotes the key output** (the evidence folder isn't in the repo). The AI reviewer guide and Engineering details map every claim to E-ids ([EVIDENCE](EVIDENCE.md)).
-   - The test: could a lead who has never seen this issue understand what changed, why, the impact and the risk?
-   - Check before posting (must print nothing, minus false positives such as `S3`): `grep -nE '/Users/|/home/|\b(D-?[0-9]+[a-z]?|R-[0-9A-Z-]+|P[0-9]-[A-Z][0-9])\b' /tmp/pr_body.md`
-5. **Immediately** after raising it, before waiting for CI, post both comments, each ending with the signature ([GITHUB_MARKERS](GITHUB_MARKERS.md)):
-```bash
-gh pr comment <n> --body-file /tmp/ai_reviewer_guide.md
-gh pr comment <n> --body-file /tmp/engineering_details.md
-```
-   The guide is very comprehensive and self-sufficient; it adds detail only, the PR stays understandable on its own. **All internal references live in the guide**, each mapped to what the body says in plain words.
-6. Post `## Ready for review (round 1)` and hand to the review loop **right away**, one PR at a time ([REVIEW_LOOP](REVIEW_LOOP.md)). A background helper watches CI and fixes red.
-7. Report to the Orchestrator: PR URL, head SHA, checks run, CI state.
+6. **`agents/scripts/wt.py pr-check <key>` must print PASS.** It fetches the live body and both comments and runs the same lint.
+7. **Only then** post `## Ready for review (round 1)` ([template](../templates/REVIEW_POSTS.md)) and hand to the review loop right away, one PR at a time ([REVIEW_LOOP](REVIEW_LOOP.md)). A background helper watches CI and fixes red.
+8. When a later push changes behaviour or results, update the texts and run `pr-check` again.
+9. Report to the Orchestrator: PR URL, head SHA, checks run, `pr-check` result, CI state.

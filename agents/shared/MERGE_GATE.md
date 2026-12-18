@@ -4,7 +4,7 @@ Back to [AGENTS.md](../../AGENTS.md). Small tasks too.
 
 **Claude Reviewer APPROVED is necessary but not sufficient.** A PR merges only when ALL hold:
 1. Claude Reviewer APPROVED the **exact head SHA**, verified on GitHub (nothing left open).
-2. CI fully green; any skipped check explained by the diff.
+2. `wt.py pr-check` PASS on the live PR text; CI fully green; any skipped check explained by the diff.
 3. The Orchestrator lists the PR(s) for Doug **as a table with clickable links**: PR · what · verdict · CI · notes. (The table is the list, not a decision; decisions use the 5-part format.)
 4. Doug does his own review.
 5. **Doug acks in the chat.**

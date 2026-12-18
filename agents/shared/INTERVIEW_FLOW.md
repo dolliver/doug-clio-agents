@@ -10,8 +10,8 @@ Back to [AGENTS.md](../../AGENTS.md). Goal: show how I really work, at interview
 | 2 | **Triage issues** (`gh issue list`): one line each, impact (who, how bad, how often), effort, rank. Recommendation on Pending. | 5 min | Researcher |
 | 3 | **Pick** by impact first, then effort. Doug answers "D1 a". | 1 min | Doug |
 | 4 | **Validate**: reproduce with a failing test; impact; perspective on Pending. | 3–5 min | Tester |
-| 5 | **Fix in a worktree**: test, fix, suite, ruff. | 10 min | Developer |
-| 6 | **PR**: body (leader level) + AI reviewer guide + engineering details. | 3 min | Developer |
+| 5 | **Fix in a worktree**: reproduction, fix, 3–5 variations before and after, suite, ruff. | 15 min | Developer |
+| 6 | **PR**: body + AI reviewer guide + engineering details from the worked examples; `pr-lint`, post, `pr-check` PASS. | 8–10 min | Developer |
 | 7 | **Review round** in a fresh session; fix if CHANGES REQUESTED. | 3–5 min | Reviewer |
 | 8 | Doug's ack → merge (if wanted). | 1 min | Doug / Merge helper |
 | 9 | **Pipeline it:** validate the next issue while 5–7 run for this one. Feature: same loop, plus a 5-line plan and Doug's go first. | rest | all |

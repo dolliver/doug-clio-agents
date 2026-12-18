@@ -1,34 +1,42 @@
 # Comment 2: Engineering details (engineering level)
 
-Back to [PR_PROCESS](../shared/PR_PROCESS.md). For human engineers.
+Back to [PR_PROCESS](../shared/PR_PROCESS.md). For human engineers. It must stand on its own. Fill **every** section with facts; match [the worked example](examples/ENGINEERING_DETAILS_GOOD.md). Before posting: `agents/scripts/wt.py pr-lint details <file> --issue <N>`.
 
 ```markdown
 ## Engineering details
 
-**Issue:** #<issue>
+Issue: #<issue>.
 
-**Root cause:** <file:line, what the code did, why it was wrong, how it was introduced if known>
+### Root cause
 
-**Design choices and trade-offs:** chose <A> over <B> because <…>; cost: <…>
+<File and function, what the code did, why that is wrong, and how it got there if known.>
 
-**Edge cases:** <case> → <behaviour> (`test_…`)
+### Design choices and trade-offs
 
-**Test matrix**
+- **<chosen> instead of <alternative>.** <Why, and what it costs.>
+
+### Edge cases
+
+- **<case>:** <what happened before, what happens now, and why that is right>
+- <obvious case that was not tested, and why>
+
+### Test matrix
+
 | Case | Before | After | Test |
 |---|---|---|---|
-| normal | ok | ok | `test_…` |
-| bug case | wrong | ok | `test_…` |
-| other tenant | n/a | blocked | `test_…` |
+| <case> | <result> | <result> | `<test name>` |
 
-**Evidence** (E-ids from the task evidence log; key output quoted)
-```
-$ pytest -q
-<N passed in Xs>
-$ ruff check .
-All checks passed!
-```
+<New tests on the old code and with the fix: real output, then the ID.>
 
-**Follow-ups (not in this PR):** <sibling at file:line → issue / suggested>
+### Follow-ups
+
+- <issue number and what it is about; or a sentence saying that none were found and what was looked at>
+
+### Evidence summary
+
+| ID | What we ran or read | What it showed | What it means |
+|---|---|---|---|
+| E-<nnn> | <in words> | `<key output, quoted>` | <so what> |
 
 — Claude Developer (AI)
 ```

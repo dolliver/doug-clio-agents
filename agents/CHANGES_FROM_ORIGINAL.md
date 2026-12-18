@@ -84,7 +84,7 @@ Back to [AGENTS.md](../AGENTS.md).
 - Throttle to hardware → caps: 3 servers, ~4 subagents
 - Push lanes and hook tables → generic pytest / ruff / mypy / pre-commit
 - Push in background → only when checks are slow
-- PR body for engineers → for engineering leaders / PMs
+- PR body for engineers → for any reader, with worked examples and an Evidence summary table
 - AI reviewer guide with local paths → repo-relative, internal IDs mapped
 - New: Engineering details comment
 - Merge gate "human approval" comment + approval bot → Doug's ack in chat (GitHub approval optional)
@@ -111,6 +111,8 @@ Back to [AGENTS.md](../AGENTS.md).
 - Evidence per test → evidence log for every claim (E-ids, wt.py evidence), cited in every decision and PR
 - Cross-session messaging → agent-control/ledger.md (Master id for routing, Main Session ids) + INBOX files
 - PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check
+- PR quality by convention → enforced: wt.py pr-lint before posting, pr-check before review, P2 for thin text
+- Edge cases where useful → reproduction + 3–5 variations, before and after, on every small task
 
 ## REMOVED
 - Codex as reviewer and its desktop/CLI settings

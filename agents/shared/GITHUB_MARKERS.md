@@ -6,9 +6,9 @@ Back to [AGENTS.md](../../AGENTS.md). The single definition; every role uses exa
 |---|---|---|
 | `## AI reviewer guide` | Claude Developer | PR comment, right after raising the PR |
 | `## Engineering details` | Claude Developer | PR comment, right after the guide |
-| `## Ready for review (round 1)` | Claude Developer | PR comment: ready for the Reviewer |
+| `## Ready for review (round 1)` | Claude Developer | PR comment, only after `wt.py pr-check` PASS ([template](../templates/REVIEW_POSTS.md)) |
 | `**[P1\|P2\|P3] R-<pr#>-<n>: <title>**` | Claude Reviewer | inline comment, one per finding |
-| `## Claude Reviewer verdict: APPROVED \| CHANGES REQUESTED (round <n>)` | Claude Reviewer | comment ending each round |
+| `## Claude Reviewer verdict: APPROVED \| CHANGES REQUESTED (round <n>)` | Claude Reviewer | comment ending each round, findings explained in words ([template](../templates/REVIEW_POSTS.md)) |
 | `Fixed in <short-sha>: <what changed>` / `Not changing: <reason>` | Claude Developer | reply to each finding, then resolve the thread |
 | `## Ready for re-review (round <n>)` | Claude Developer | comment: summary of fixes per R-id |
 | `## Test evidence` | Claude Tester | optional comment with commands and results |

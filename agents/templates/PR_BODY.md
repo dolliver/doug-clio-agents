@@ -1,31 +1,60 @@
-# PR body template (engineering leader / project manager level)
+# PR body template
 
-Back to [PR_PROCESS](../shared/PR_PROCESS.md). Leave out any section that would say "None". No internal IDs or local paths.
+Back to [PR_PROCESS](../shared/PR_PROCESS.md). Read [the worked example](examples/PR_BODY_GOOD.md) first and match its level; [the bad example](examples/PR_BODY_BAD.md) shows what gets rejected. Keep every heading. Before posting: `agents/scripts/wt.py pr-lint body <file> --issue <N>`.
 
 ```markdown
 Closes #<issue>
-<!-- partial work: Refs #<issue>; one line per issue -->
 
-<1–3 plain sentences: the bigger goal, the problem users had, and what this PR changes (and what's left for other PRs).>
+## Human, read this
+
+<Paragraph 1: what users saw, in plain words, with one concrete example (real values) and numbers: how many, how often, since when if known.>
+
+<Paragraph 2: what this PR changes for them, what it deliberately leaves out, and anything they must do.>
 
 ## What changed
-- <behaviour change in user terms>
+
+- `<file>`, `<function>()`: **before**, <behaviour>. **Now** <behaviour>.
+- `<test file>`: <which tests, and what they compare>.
 
 ## Why
-<Who was hit and how. E.g. "Firms outside UTC saw invoice due dates one day early at month end.">
+
+<Root cause in plain words. Then how it went unnoticed: which test or check should have caught it, and why it didn't.>
 
 ## Impact and risk
-- Impact: <who benefits; how many / how often>
-- Risk: <low/med/high>: <what could go wrong, how we'd notice, how we'd undo it>
 
-## How it was verified
-- A new test reproduces the problem and now passes (E1 before: `1 failed`, E4 after: `1 passed`).
-- Full suite and lint pass (E5: `128 passed in 3.2s`; E6: `All checks passed!`).
-- Reviewed by an independent AI reviewer (fresh context): approved (E7).
+- **Who is affected:** <endpoints, screens, every caller of the changed code, and how you found them>
+- **What could go wrong:** <wrongly changed cases and still-missed cases; who would be surprised>
+- **How we would notice:** <error, log, test, report; say so if nothing would show it>
+- **Data:** <stored data, migration, config; say what is not touched>
 
-## Rollout
-<Ships with the next release; no migration or config change. / Steps, flag, order.>
-Rollback: revert this PR.
+## How it was tested
+
+Every case was run on the old code and again with the fix.
+
+| Case | Input | Before the fix | After the fix | Test |
+|---|---|---|---|---|
+| Reported bug: <what> | `<value>` | <actual wrong result> | <right result> | `<test name>` |
+| <variation 1> | `<value>` | <result> | <result> | `<test name>` |
+| <variation 2> | `<value>` | <result> | <result> | `<test name>` |
+| <variation 3> | `<value>` | <result> | <result> | `<test name>` |
+
+- New tests on the old code: `<real output>` (local evidence E-<nnn>). With the fix: `<real output>` (E-<nnn>).
+- Full suite: `<real output>` (E-<nnn>). <Each failure by name, and what the same test does on main.>
+- Lint: `<real output>` (E-<nnn>).
+- **Not tested:** <what, and why; which obvious variation was skipped and why>
+- **Found on the way, not fixed here:** <other bug, with its issue number. Leave the line out if there is none.>
+
+## Evidence summary
+
+The IDs refer to our local test log. Everything needed to judge this PR is in the table.
+
+| ID | What we ran or read | What it showed | What it means |
+|---|---|---|---|
+| E-<nnn> | <in words> | `<key output, quoted>` | <so what> |
+
+## Rollback
+
+<One line: the exact undo, and what it leaves behind.>
 
 — Claude Developer (AI)
 ```

@@ -32,4 +32,22 @@ Back to [AGENTS.md](../../AGENTS.md). Roles: **Claude Developer** (checks before
 3. **Report with evidence** (E-ids via `wt.py evidence`, [EVIDENCE](EVIDENCE.md)): what ran (command), result (pass / fail / blocked), output snippet. No evidence = "not verified", never "passed".
 4. **Coverage in the code, not only in the run:** each PR adds or extends the tests that keep covering the behaviour in CI.
 5. Check for **regressions** in neighbouring use cases and list the risks.
-6. Cover edge cases next to the fix (empty, None, boundary, other tenant, DST day), not the whole world.
+6. Cover edge cases next to the fix, not the whole world: see below.
+
+## Edge cases: pick 3-5 variations
+A small task needs the **reproducing test plus at least 3–5 distinct variations**. Distinct means a different way to fail, not the same case with another value. Pick those that fit this bug:
+- **Boundaries:** first, last, exactly full, one over (page, limit, date range)
+- **Empty or `None`:** no rows, missing field, zero
+- **Invalid input:** negative, wrong type, too long: a clear error, not a crash
+- **Other tenant:** another firm's data stays invisible
+- **Other callers** of the shared helper you changed (`grep` for them)
+- **Time zone and DST:** behind and ahead of UTC, the day the clocks change, month end
+- **Rounding and currency:** half cents, many small lines, a currency without cents
+- **Repeat call:** the same request or job twice
+- **Permissions:** a lower role, a blocked user
+
+How:
+1. Run every variation **before and after** the fix: stash the fix or use the old file, and log both runs with `wt.py evidence`. A case that already passed before is still useful; say that it guards existing behaviour.
+2. Add them to the repo's tests where they have lasting value (usually all; parametrise). Note one-off checks as such in TEST_PLAN.md.
+3. Say why an obvious one was skipped, e.g. "other tenant: the helper runs no query".
+4. **A variation that exposes another bug is not fixed silently.** Report it to Doug as a separate issue (title, example, evidence) and mention it in the PR under "Found on the way".

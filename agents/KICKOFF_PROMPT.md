@@ -13,7 +13,8 @@ its own chat unblocked for steering and runs the work through as many parallel s
 
 This is an interview: demonstrate our process, instructions and agentic engineering, and land as many
 safe changes as possible. Follow our best practices: validate first, failing test first, one worktree
-per task, independent Claude Reviewer, PR body + 2 comments, conflict check, merge gate.
+per task, independent Claude Reviewer, PR body + 2 comments that a reader understands without our files
+(wt.py pr-lint before posting, pr-check PASS before review), conflict check, merge gate.
 
 Every new session and subagent must load the instructions before working (the "Session start" block in
 AGENTS.md) and report the exact paths loaded ("Loaded: … | Role: … | Mode: … | Issue: #N"). Put that requirement in every brief.
@@ -21,7 +22,8 @@ Start every new session with allow-all permissions (claude --dangerously-skip-pe
 inherit it. Allow-all removes prompts, not rules: never push to main, never force push, no merge without my ack.
 
 Timebox: at most 5 minutes per task stage (explore, validate, fix, test, review, PR). If a stage runs
-over, stop it, report, and move on. Prioritise small, low-hanging, high-impact fixes first.
+over, stop it, report, and move on. Two stages get longer: fix + 3-5 edge-case variations (15 min) and
+PR text (10 min). Do fewer issues rather than thin tests or thin PR text. Prioritise small, low-hanging, high-impact fixes first.
 
 Start now: confirm what you read, flag TODOs in agents/PROJECT_SETUP.md, triage the open issues by
 impact/effort, recommend the first 3 sessions, and list anything pending on me with your recommendation.

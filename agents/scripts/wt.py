@@ -11,7 +11,8 @@ Usage:
   wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high|medium|low]
                  [--implication T] (-- <command...> | --note "<reference>")
   wt.py smoke <key> [url-path]                   curl the worktree server, only if its port is uniquely leased
-  wt.py pr-check <key>                           PR body must contain Closes/Refs #<issue> (gh pr view --json body)
+  wt.py pr-lint <body|guide|details> <file> [--issue N]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
+  wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
   wt.py sync-kit <key>|--all
   wt.py migrate [--from <old control dir>]       migrate the old /workspaces/wt/_control layout to the canonical one
   wt.py check                                    verify the acceptance criteria
@@ -56,7 +57,7 @@ REQUIRED = ("README.md", "STATUS.md", "SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md
 LEDGER_FIELDS = ("Master Orchestrator Session ID", "Main Session ID", "Subagent/agent IDs", "Initiative", "Worktree slug", "Worktree path",
                  "Issue", "PR", "Branch", "Port", "Status", "Project folder", "Evidence IDs", "Decision IDs", "Last activity", "Next action")
 UNAVAILABLE = "Evidence unavailable — {reason} — {action}"
-E_HEAD = re.compile(r"^## (E\d+)", re.M); D_HEAD = re.compile(r"^## (D-?\d+)", re.M)
+E_HEAD = re.compile(r"^## (E-?\d+)", re.M); D_HEAD = re.compile(r"^## (D-?\d+)", re.M)
 
 def ini_id(issue):
     n = str(issue).lstrip("#"); return f"issue-{int(n):02d}" if n.isdigit() else f"issue-{n}"
@@ -147,12 +148,12 @@ def project_files(initiative, wt_slug, mode, row, reason):
                      f"- Status: STATUS.md\n- Evidence: EVIDENCE.md + evidence/ · Decisions: DECISIONS.md · Tracker: TRACKER.md\n",
         "STATUS.md": f"# Status: {initiative} ({iss})\n\n- Issue: {iss} · PR: none yet (record it with wt.py update {initiative} pr=URL)\n- Last update: {iso(now())}\n- Phase: leased\n- Done: worktree and project folder created\n"
                      f"- In progress: {na('validation', 'Tester reproduces the issue and logs it with wt.py evidence')}\n- Pending on Doug: none yet\n- Next action: validate the issue\n",
-        "SUMMARY.md": f"# Summary: {initiative} ({iss})\n\n- Issue: {iss}\n- Problem: {na('problem statement', 'Researcher reads the issue')}\n"
-                      f"- Evidence: {na('reproduction', 'log with wt.py evidence')}\n- Impact: {na('impact', 'size it after reproduction')}\n"
+        "SUMMARY.md": f"# Summary: {initiative} ({iss})\n\n- Issue: {iss}\n- What users saw (concrete example): {na('problem statement', 'Researcher reads the issue')}\n- Root cause in plain words: {na('root cause', 'Researcher traces the code path')}\n"
+                      f"- What the evidence showed, in words (E-ids after each finding): {na('reproduction', 'log with wt.py evidence')}\n- Impact: {na('impact', 'size it after reproduction')}\n"
                       f"- Decision: {na('decision', 'record in DECISIONS.md')}\n- Fix / PR: {na('fix', 'after the ack')}\n",
         "FINDINGS.md": f"# Findings: {initiative}\n\n| # | Finding | Evidence IDs | Verified |\n|---|---|---|---|\n| F0 | {na('findings', 'Researcher/Tester append rows with E-ids')} | none | no |\n",
-        "TEST_PLAN.md": f"# Test plan: {initiative}\n\n| T | Case | Command | Before (E-id) | After (E-id) |\n|---|---|---|---|---|\n"
-                        f"| T0 | {na('test cases', 'Tester adds the reproducing test as T1')} | - | - | - |\n",
+        "TEST_PLAN.md": f"# Test plan: {initiative}\n\nReproduction first, then at least 3-5 variations, each run before AND after the fix.\n\n| T | Case | Input | Before the fix (output, E-id) | After the fix (output, E-id) | Test name | Kept in repo tests? |\n|---|---|---|---|---|---|---|\n"
+                        f"| T0 | {na('test cases', 'Tester adds the reproducing test as T1')} | - | - | - | - | - |\n\nSkipped variations and why: {na('picker review', 'go through the list in agents/shared/CHECKS_AND_TESTS.md')}\n",
         "TRACKER.md": f"# Tracker: {initiative}\n\n| When | What | Who | Evidence IDs | Status |\n|---|---|---|---|---|\n| {iso(now())} | project folder created | wt.py | none | done |\n",
         "EVIDENCE.md": f"# Evidence: {initiative}\n\nAppend-only, written by `wt.py evidence` (fields: Evidence ID, timestamp, source, command/test, output excerpt, observation, confidence, implication). Raw outputs in evidence/.\n\n",
         "DECISIONS.md": f"# Decisions: {initiative}\n\nFields per decision: Decision ID · Problem · Options · Trade-offs · Recommendation · Evidence IDs · User choice · Reason.\n\n"
@@ -208,7 +209,7 @@ def evidence(key, claim, cmd, note, role, source, observation, confidence, impli
     miss = lambda what: UNAVAILABLE.format(reason=f"{what} not given", action=f"re-log with --{what}")
     with open(log, "a+") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX); fh.seek(0)
-        eid = "E" + str(len(E_HEAD.findall(fh.read())) + 1)
+        eid = f"E-{max([int(re.sub(r'[^0-9]', '', x)) for x in E_HEAD.findall(fh.read())] or [0]) + 1:03d}"   # also reads old E1 / E22 ids
         if note is not None: cmd_txt, excerpt, result = "none (reference)", redact(note), "reference"
         else:
             r = subprocess.run(cmd, shell=True, text=True, capture_output=True); out = redact(r.stdout + r.stderr)
@@ -330,14 +331,113 @@ def start(key):
         r.update(pid=p.pid, status="running", updated=iso(now())); reg.save()
     print(f"server for {key}: pid {p.pid}, http://127.0.0.1:{r['port']} (private; log {path}/.wt/server.log)")
 
+# ---- PR text quality bar (rules: shared/PR_PROCESS.md) ----
+SECTIONS = {
+    "body": ("Human, read this", "What changed", "Why", "Impact and risk", "How it was tested", "Evidence summary", "Rollback"),
+    "guide": ("AI reviewer guide", "Intent", "Background and evidence", "Files touched", "Invariants that must hold", "What to check", "How to run", "Decisions and references", "Evidence summary"),
+    "details": ("Engineering details", "Root cause", "Design choices and trade-offs", "Edge cases", "Test matrix", "Follow-ups", "Evidence summary"),
+}
+MIN_CASES = 4; MIN_WORDS = {"body": 300, "guide": 250, "details": 250}
+EID = re.compile(r"\bE(?:-(\d+)|(\d{1,2}|0\d+))\b")   # E-022, E22, E022; not lint codes such as E501
+STUB = re.compile(r"(?i)\b(?:see|refer to|as (?:described|explained|noted|listed) in) (?:the |this |my )?(?:PR |pull request |engineering |reviewer |AI reviewer )?(?:comments?|body|description|guide|details)\b"
+                  r"|posted (?:separately|with this exact heading)|\b(?:recorded|captured|logged|documented) in (?:local evidence )?E-?\d+|\bsee E-?\d+|\b(?:TBD|TODO)\b|\bto be (?:filled|added|completed)\b|\blorem ipsum\b")
+HTML = r"/?(?:details|summary|br|hr|img|a|p|b|i|em|strong|sub|sup|kbd|code|pre|table|thead|tbody|tr|td|th|ul|ol|li|div|span|picture|source)\b"
+PLACE = re.compile(rf"<(?!{HTML}|https?:)[A-Za-z][^<>\n]*>")
+PLACE_CODE = re.compile(r"<(?:n|N|nn|issue|key|url|sha\d*|port|slug|path|endpoint|name|file|id|command|N passed[^>]*)>")
+LOCAL = re.compile(r"(?<![\w.:/])(?:/(?:Users|home|workspaces|tmp|private)/[\w.<-]+|~/[\w.-]+)|\bagent-control/|\bprojects/issue-|\bevidence/E-?\d|[A-Z]:\\Users")
+def eids(t): return {int(a or b) for a, b in EID.findall(t)}
+def section_map(t):
+    """heading (lower case) -> its text, including deeper sub-headings. Headings inside code fences don't count."""
+    lines, heads, fence = t.splitlines(), [], False
+    for i, l in enumerate(lines):
+        if l.lstrip().startswith("```"): fence = not fence; continue
+        m = None if fence else re.match(r"(#{1,6})\s+(.*?)\s*#*$", l)
+        if m: heads.append((i, len(m.group(1)), m.group(2).strip(" *:").lower()))
+    out = {}
+    for j, (i, lvl, name) in enumerate(heads):
+        end = next((k for k, l2, _ in heads[j + 1:] if l2 <= lvl), len(lines)); out.setdefault(name, "\n".join(lines[i + 1:end]).strip())
+    return out
+def table_rows(t):
+    """Data rows of every markdown table in t (rows after a |---| line)."""
+    rows, data = [], False
+    for l in t.splitlines():
+        l = l.strip()
+        if not l.startswith("|"): data = False; continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", l)[1:]]
+        if cells and not cells[-1] and l.endswith("|"): cells.pop()
+        if cells and all(re.fullmatch(r":?-{2,}:?", c) for c in cells): data = True; continue
+        if data: rows.append(cells)
+    return rows
+def blank(c): return c.strip(" `*_.…-–—?").lower() in ("", "n/a", "na", "same", "tbd")
+
+def lint(kind, text, issue=None):
+    """-> (problems, warnings). Length is only a warning: facts matter, not padding."""
+    bad, warn = [], []; text = re.sub(r"<!--.*?-->", "", text.replace("\r\n", "\n"), flags=re.S)
+    nofence = re.sub(r"^[ \t]*```.*?^[ \t]*```[ \t]*$", "", text, flags=re.S | re.M); prose = re.sub(r"`[^`\n]*`", "`code`", nofence)
+    num = re.escape(str(issue).lstrip("#")) if issue else r"\d+"; show = f"#{str(issue).lstrip('#')}" if issue else "#N"
+    if kind == "body":
+        link = re.search(rf"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?) #{num}\b", prose)
+        if not link: bad.append(f"missing issue link: put `Closes {show}` (or `Refs {show}`) on the first line")
+        elif prose[:link.start()].count("\n") > 8: warn.append("the issue link should be near the top")
+    elif not re.search(rf"#{num}\b", prose): bad.append(f"missing issue reference {show}")
+    secs = section_map(text)
+    def sec(name): return next((v for k, v in secs.items() if k == name.lower() or re.match(re.escape(name.lower()) + r"(?=$|[ :(,])", k)), None)
+    for name in SECTIONS[kind]:
+        body = sec(name)
+        if body is None: bad.append(f"missing section: {name}")
+        elif not re.search(r"\w", body): bad.append(f"empty section: {name}")
+    for m in STUB.finditer(prose): bad.append(f"stub phrase (say it here instead): \"{m.group(0)}\"")
+    for m in list(PLACE.finditer(prose)) + list(PLACE_CODE.finditer(text)):
+        if f"leftover placeholder: {m.group(0)}" not in bad: bad.append(f"leftover placeholder: {m.group(0)}")
+    for m in LOCAL.finditer(text): bad.append(f"local path: {m.group(0)}")
+    rows = table_rows(sec("Evidence summary") or ""); known = set()
+    for r in rows:
+        known |= eids(r[0]) if r else set(); label = (r[0] if r else "") or "(no ID)"
+        if not r or not eids(r[0]): bad.append(f"Evidence summary row without an evidence ID: {label}")
+        if len(r) != 4 or any(blank(c) for c in r): bad.append(f"Evidence summary row {label}: needs 4 filled cells (ID, what we ran or read, what it showed, what it means); escape a literal | as \\|")
+        elif not re.search(r"[`\"“]", r[2]): warn.append(f"Evidence summary row {label}: quote the key output")
+    if sec("Evidence summary") is not None and not rows: bad.append("Evidence summary has no table rows")
+    for n in sorted(eids(nofence) - known): bad.append(f"E-{n:03d} is used but not explained in the Evidence summary table")
+    for l in nofence.splitlines():
+        if EID.search(l) and not re.search(r"[A-Za-z]{2,}", re.sub(r"(?i)local evidence|evidence|see|and", "", EID.sub("", l))): bad.append(f"line with only evidence IDs: {l.strip()[:60]}")
+    if kind == "body":
+        cases = table_rows(sec("How it was tested") or ""); full = {tuple(x.lower() for x in r[:2]) for r in cases if len(r) >= 5 and not any(blank(c) for c in r[:5])}
+        if len(full) < MIN_CASES: bad.append(f"How it was tested: {len(full)} complete, distinct test-case rows; need at least {MIN_CASES} (reproduction + 3 variations) with case, input, before, after, test name")
+        for m in re.finditer(r"\b(?:D-\d+|R-\d+-\d+)\b", prose): warn.append(f"internal ID in the body: {m.group(0)} (say it in words)")
+    words = len(re.findall(r"\w+", text))
+    if words < MIN_WORDS[kind]: warn.append(f"only {words} words: check that a reader with no context understands it (add facts, not padding)")
+    if not re.search(r"^— \w+ [\w ]+ \(AI\)\s*$", text, re.M): warn.append("no signature line, e.g. `— Claude Developer (AI)`")
+    return bad, warn
+def report(name, bad, warn):
+    for b in bad: print(f"FAIL {name}: {b}")
+    for w in warn: print(f"WARN {name}: {w}")
+    print(f"{'FAIL' if bad else 'PASS'} {name}: {len(bad)} problem(s), {len(warn)} warning(s)"); return not bad
+def pr_texts(pr):
+    """Live PR -> (error, {kind: text or None}). The newest comment that starts with the marker heading counts."""
+    g = sh(f'gh pr view "{pr}" --json body,comments', cwd=MAIN, check=False)
+    if g.returncode: return "gh pr view failed: Evidence unavailable — " + (g.stderr.strip().splitlines() or ["unknown error"])[-1] + " — run gh auth status", {}
+    j = json.loads(g.stdout); out = {"body": j.get("body") or "", "guide": None, "details": None}
+    for c in j.get("comments", []):
+        for k, h in (("guide", "AI reviewer guide"), ("details", "Engineering details")):
+            if re.match(rf"\s*(?:<!--.*?-->\s*)?##\s+{h}\b", c["body"], re.S | re.I): out[k] = c["body"]
+    return "", out
+def pr_problems(r, verbose=False):
+    err, texts = pr_texts(r["pr"])
+    if err:
+        if verbose: print(f"FAIL {err}")
+        return [err]
+    allbad = []
+    for k, t in texts.items():
+        bad, warn = ([f"comment `## {SECTIONS[k][0]}` not posted"], []) if t is None else lint(k, t, r["issue"])
+        if verbose: report(k, bad, warn)
+        allbad += [f"{k}: {b}" for b in bad]
+    return allbad
 def pr_check(key):
-    """Pre-PR/post-create check: the PR body must reference the initiative's issue."""
     with Registry() as reg: r = reg.get(key)
-    if not r or not r.get("pr"): sys.exit(f"{key}: no PR recorded; wt.py update {key} pr=<url>")
-    b = sh(f'gh pr view "{r["pr"]}" --json body -q .body', cwd=MAIN, check=False)
-    if b.returncode: sys.exit("gh pr view failed: Evidence unavailable — gh not authenticated — run gh auth status")
-    if not re.search(rf"(Closes|Fixes|Resolves|Refs) #{r['issue']}\b", b.stdout, re.I): sys.exit(f"FAIL: PR body lacks 'Closes #{r['issue']}' / 'Refs #{r['issue']}'")
-    print(f"PASS: {r['pr']} links #{r['issue']}")
+    if not r or not r.get("pr"): sys.exit(f"{key}: no PR recorded; wt.py update {key} pr=URL")
+    bad = pr_problems(r, True)
+    if bad: sys.exit(f"pr-check FAIL: {r['pr']} (#{r['issue']}): {len(bad)} problem(s). Fix the text (gh pr edit / edit the comment) before `Ready for review`.")
+    print(f"pr-check PASS: {r['pr']} links #{r['issue']}; body and both comments meet the bar")
 
 def smoke(key, urlpath):
     with Registry() as reg:
@@ -472,6 +572,8 @@ def check():
         j = json.loads(g.stdout); nums = {str(x.get("number")) for x in j.get("closingIssuesReferences", [])}
         if r["issue"] not in nums and not re.search(rf"#{r['issue']}\b", j.get("body", "")): unlinked.append(f"{r['pr']} -> #{r['issue']}")
     res("every PR in the ledger links its issue", not unlinked, ", ".join(unlinked))
+    thin = [f"{r['pr']}: {len(b)} problem(s), first: {b[0]}" for r in rows if r.get("pr") for b in [pr_problems(r)] if b]
+    res("every PR body and comment passes pr-lint", not thin, "; ".join(thin))
     res("no active /workspaces/wt/_control path", not hits, ", ".join(hits[:8]))
     print("ACCEPTANCE: " + ("PASS" if ok else "FAIL")); return ok
 
@@ -520,6 +622,10 @@ if __name__ == "__main__":
     elif cmd == "smoke":
         if not a: sys.exit(__doc__)
         smoke(a[0], a[1] if len(a) > 1 else "/")
+    elif cmd == "pr-lint":
+        issue = opt("--issue")
+        if len(a) != 2 or a[0] not in SECTIONS: sys.exit(__doc__)
+        sys.exit(0 if report(f"{a[0]} {a[1]}", *lint(a[0], open(a[1]).read(), issue)) else 1)
     elif cmd == "pr-check":
         if not a: sys.exit(__doc__)
         pr_check(a[0])
