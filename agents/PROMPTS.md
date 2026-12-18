@@ -2,7 +2,7 @@
 
 Back to [README](../README.md). Use them top to bottom in a new environment. In someone else's repo, ask before installing these files.
 
-**Before prompt 0:** install [Claude Code](../README.md#step-1-install-claude-code) and the [GitHub CLI](../README.md#step-2-install-the-github-cli).
+**Before prompt 0:** do [steps 1 to 3 of the README](../README.md#step-1-install-claude-code): Claude Code, the GitHub CLI, the right folder.
 
 ## 0. All in one: install, adapt, validate, get ready
 The quickest start in a new environment. It replaces prompts 1 to 3.

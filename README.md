@@ -1,49 +1,40 @@
-# Agent instructions for Claude Code: set up a Codespace in 3 steps
+# Agent instructions for Claude Code: set up a Codespace in 4 steps
 
 1. [Install Claude Code](#step-1-install-claude-code)
-2. [Install the GitHub CLI](#step-2-install-the-github-cli)
-3. [Give the agent its instructions](#step-3-give-the-agent-its-instructions)
+2. [Install the GitHub CLI and log in](#step-2-install-the-github-cli-and-log-in)
+3. [Go to the project folder and start Claude](#step-3-go-to-the-project-folder-and-start-claude)
+4. [Give the agent its instructions](#step-4-give-the-agent-its-instructions)
 
-Run steps 1 and 2 in the **Codespace's terminal** (menu → Terminal → New Terminal). Step 3 is a prompt you paste into Claude. Already have a tool? The first command in each step tells you.
+Steps 1 to 3 go in the **Codespace's terminal** (menu → Terminal → New Terminal), all in the same one. Step 4 is a prompt you paste into Claude.
 
 ## Step 1: Install Claude Code
-Check first; if this prints a version, go to step 2:
-```bash
-claude --version
-```
-In the Codespace (the same command works on macOS, Linux and WSL):
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 ```
-Open a new terminal, then run `claude --version` again. If `claude` isn't found:
+Skip it if `claude --version` already prints a version. If `claude` isn't found afterwards:
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 ```
-Run `claude` once and sign in yourself. Never paste an API key into a chat. Windows and other ways to install: [official guide](https://code.claude.com/docs/en/setup).
 
-## Step 2: Install the GitHub CLI
-The agent uses `git` and `gh` for issues, pull requests and reviews. A Codespace normally has both, already signed in. Check:
+## Step 2: Install the GitHub CLI and log in
 ```bash
-git --version; gh --version; gh auth status
+sudo apt update; sudo apt install gh -y && unset GITHUB_TOKEN && gh auth login -h github.com -p https -w
 ```
-All three work? Go to step 3. If `gh` is missing, install it (Debian or Ubuntu, which most Codespaces use):
-```bash
-type -p wget >/dev/null || (sudo apt update && sudo apt install wget -y)
-sudo mkdir -p -m 755 /etc/apt/keyrings /etc/apt/sources.list.d
-wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
-sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
-sudo apt update && sudo apt install git gh -y
-```
-In a Codespace, `gh` uses the Codespace's own token, which covers that repo only. If `gh auth status` says you're not signed in, run `gh auth login` yourself in the terminal.
+Copy the code it shows, open https://github.com/login/device, paste the code and approve.
 
-**On a Mac instead:** `brew install git gh`, then `gh auth login`. Other systems: [official guide](https://github.com/cli/cli#installation).
+- **In every new terminal,** run `unset GITHUB_TOKEN` before `claude`. Otherwise `gh` uses the Codespace's own limited token instead of your login.
+- **On a Mac:** `brew install gh && gh auth login -h github.com -p https -w`.
+- This can install an older `gh`. If editing a PR fails with a "Projects (classic)" error, install the latest one from the [official guide](https://github.com/cli/cli/blob/trunk/docs/install_linux.md).
 
-## Step 3: Give the agent its instructions
-Go to your project's folder, start Claude, and paste the prompt. It installs these instructions, adapts them to the project, checks they work and creates the folders.
+## Step 3: Go to the project folder and start Claude
+Replace `<repo>` with your project's folder name (`ls /workspaces` shows it):
 ```bash
 cd /workspaces/<repo> && claude
 ```
+The first time, sign in to Claude yourself. Never paste a key or token into the chat.
+
+## Step 4: Give the agent its instructions
+Paste this into Claude. It installs these instructions, adapts them to the project, checks they work and creates the folders.
 ```text
 Set up my agent instructions in this repo, prove they work, and leave everything ready to start.
 
