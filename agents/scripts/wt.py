@@ -2,6 +2,8 @@
 """Worktree, project, ledger and evidence helper. Run from the main checkout or any worktree.
 Usage:
   wt.py up <issue> <slug> [--owner S1/Developer1] [--initiative issue-03] [--mode small|full] [--no-server]
+        [--services backend,frontend|all]        full-stack setup: start only what the issue needs (default WT_START, else all)
+  wt.py start|stop <key> [service ...]           start (with what it needs, health-checked in order) or stop; no service = default / everything
   wt.py down <key>|--all [--force]
   wt.py status [--set <key> <status>]            reconcile + print agent-control/ledger.md (ports, PIDs, stale)
   wt.py update <key> field=value ...             mode, pr, subagents, status, owner, next
@@ -10,7 +12,7 @@ Usage:
   wt.py inbox <S-id|MASTER> "<msg>" [--from <S-id>]
   wt.py evidence <key> "<claim>" [--role R] [--source path:line] [--observation T] [--confidence high|medium|low]
                  [--implication T] (-- <command...> | --note "<reference>")
-  wt.py smoke <key> [url-path]                   curl the worktree server, only if its port is uniquely leased
+  wt.py smoke <key> [service] [url-path]         curl the worktree server, only if its port is uniquely leased
   wt.py pr-lint <body|guide|details> <file> [--issue N] [--docs-only]   quality bar for PR text; run BEFORE posting; exit 1 on any FAIL
   wt.py pr-check <key>                           fetch the live PR body + both comments and run the same lint
   wt.py sync-kit <key>|--all
@@ -18,7 +20,7 @@ Usage:
   wt.py base                                     print the branch worktrees start from, e.g. origin/master
   wt.py check                                    verify the acceptance criteria
 <key> = issue number, initiative id (issue-03), session label (S1-issue-03) or worktree slug."""
-import fcntl, glob, json, os, re, signal, socket, subprocess, sys
+import calendar, fcntl, glob, json, os, re, shlex, signal, socket, subprocess, sys, time, urllib.request
 from datetime import datetime, timedelta, timezone
 
 # ---- config: agents/PROJECT_SETUP.md `env` block, overridden by environment variables ----
@@ -53,6 +55,14 @@ STALE_MIN = int(cfg("STALE_MIN", "10"))
 RUN_CMD = cfg("WT_RUN_CMD", "uvicorn app.main:app --host 127.0.0.1 --port {port}")
 INSTALL_CMD = cfg("WT_INSTALL_CMD", 'python -m venv .venv && . .venv/bin/activate && pip install -q -e ".[dev]"')
 TEST_CMD = cfg("WT_TEST_CMD", "pytest -q"); BASE_BRANCH = cfg("WT_BASE_BRANCH", ""); DB_URL = cfg("WT_DATABASE_URL", "sqlite:///{db}")
+# optional full-stack config (PROJECT_SETUP section 6); without WT_SERVICES there is one server, as before
+SERVICES = [x.strip() for x in cfg("WT_SERVICES", "").split(",") if x.strip()]   # start order
+def svc(name, k, d=""): return cfg(f"SVC_{name.upper()}_{k}", d)
+def words(v): return [x for x in re.split(r"[,\s]+", v) if x]
+for _n in SERVICES:
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", _n) or _n == "database": sys.exit(f"WT_SERVICES: bad service name {_n!r} (use a-z, 0-9, _; `database` is reserved)")
+    if not svc(_n, "CMD"): sys.exit(f"WT_SERVICES names {_n}, but SVC_{_n.upper()}_CMD is missing")
+DB_PREFIX = cfg("WT_DB_PREFIX", "app"); DB_CREATE = cfg("WT_DB_CREATE_CMD", ""); DB_DROP = cfg("WT_DB_DROP_CMD", "")
 STATUSES = {"leased", "running", "in review", "merged", "released", "parked", "CONFLICTED"}
 REQUIRED = ("README.md", "STATUS.md", "SUMMARY.md", "FINDINGS.md", "TEST_PLAN.md", "TRACKER.md", "EVIDENCE.md", "DECISIONS.md", "REVIEW.md")
 LEDGER_FIELDS = ("Master Orchestrator Session ID", "Main Session ID", "Subagent/agent IDs", "Initiative", "Worktree slug", "Worktree path",
@@ -74,6 +84,18 @@ def alive(pid):
     if not pid: return False
     try: os.kill(pid, 0); return True
     except OSError: return False
+def pstart(pid):
+    """Start time of a process (epoch seconds), or None: tells our process from a later one that got the same PID."""
+    out = sh(f"LC_ALL=C TZ=UTC ps -o lstart= -p {int(pid)}", check=False).stdout.strip()
+    try: return calendar.timegm(time.strptime(out, "%a %b %d %H:%M:%S %Y"))
+    except ValueError: return None
+def ours(x):
+    """x = lease row or service entry: is the process WE started still running?"""
+    if not alive(x.get("pid")): return False
+    t = pstart(x["pid"]) if x.get("pstart") else None
+    return t is None or abs(t - x["pstart"]) <= 2
+def running(r): return ours(r) or any(ours(v) for v in r.get("services", {}).values())
+def ports_of(r): return [v["port"] for v in r["services"].values() if v.get("port")] if r.get("services") else [r["port"]]
 def listening(port):
     with socket.socket() as s: return s.connect_ex(("127.0.0.1", port)) == 0
 def stale(ts):
@@ -106,6 +128,15 @@ class Registry:
         return next((r for r in self.active() if key in (r["initiative"], r.get("sid"), r["wt_slug"])), None)
 
 def ids_in(path, pat): return ", ".join(pat.findall(open(path).read())) if os.path.exists(path) else ""
+def svc_summary(r):
+    out = []
+    for n, v in r["services"].items():
+        st = v.get("status", "stopped")
+        if v.get("pid") and not ours(v): st = f"dead, see .wt/{n}.log"
+        out.append(f"{n} {v.get('port') or '(no port)'} {st}" + (f" pid {v['pid']}" if v.get("pid") else ""))
+    d = r.get("database") or {}
+    if d: out.append(f"database {d['name']} {d['state']}")
+    return "; ".join(out) + "; all private"
 def write_ledger(reg):
     m = reg.master
     mid = m.get("session_id") or UNAVAILABLE.format(reason="Master not registered", action="run wt.py register-session --master")
@@ -121,7 +152,7 @@ def write_ledger(reg):
         st = r["status"] + (" · EXPIRED" if r["expires"] < iso(now()) else "") + (" · STALE" if stale(upd) else "")
         main_id = se.get("session_id") or UNAVAILABLE.format(reason="Main Session not registered", action=f"run wt.py register-session {r.get('sid')}")
         L.append("| " + " | ".join([main_id, r.get("subagents") or "none running", f"{r['initiative']} ({r.get('sid')})", r["wt_slug"], r["path"], f"#{r['issue']}", r.get("pr") or "no PR yet", r["branch"],
-                 f"{r['port']} private, pid {pid}", st, os.path.relpath(proj, MAIN) + "/",
+                 svc_summary(r) if r.get("services") else f"{r['port']} private, pid {pid}", st, os.path.relpath(proj, MAIN) + "/",
                  ids_in(os.path.join(proj, "EVIDENCE.md"), E_HEAD) or "none yet", ids_in(os.path.join(proj, "DECISIONS.md"), D_HEAD) or "none yet",
                  upd or "-", r.get("next") or "set with wt.py update <key> next=…"]) + " |")
     L += ["", "Routing: `wt.py inbox MASTER \"…\"` reaches the Master; `wt.py inbox <S-id> \"…\"` reaches a Main Session. Lease start/expiry: leases.json."]
@@ -202,7 +233,8 @@ def task_dir(key):
 
 # ---- evidence ----
 _SECRET = re.compile(r"(?i)((?:[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*)(\S+)|(bearer\s+)(\S+)|((?:password|token|secret)\"?\s*[:=]\s*\"?)([^\"\s,]+)")
-def redact(t): return _SECRET.sub(lambda m: (m.group(1) or m.group(3) or m.group(5)) + "[REDACTED]", t)
+_URLPW = re.compile(r"(://[^:/\s@]*:)[^@\s/]+@")   # user:password@ in a URL
+def redact(t): return _SECRET.sub(lambda m: (m.group(1) or m.group(3) or m.group(5)) + "[REDACTED]", _URLPW.sub(r"\1[REDACTED]@", t))
 
 def evidence(key, claim, cmd, note, role, source, observation, confidence, implication):
     d = task_dir(key); log = os.path.join(d, "EVIDENCE.md"); os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
@@ -266,15 +298,30 @@ def update(key, pairs):
         r["updated"] = iso(now()); r["expires"] = iso(now() + timedelta(hours=LEASE_HOURS)); reg.save()
 
 # ---- ports ----
-def next_port(reg):
-    used = {r["port"] for r in reg.active()}
-    p = BASE_PORT
+def next_port(reg, base=None, extra=()):
+    used = {p for r in reg.active() for p in ports_of(r)} | set(extra)
+    p = int(base or BASE_PORT)
     while p in used or listening(p): p += 1
     return p
+def lease_services(reg, r):
+    """One unique private port per service that needs one; the first of them is also the row's main port."""
+    services, taken = {}, []
+    for n in SERVICES:
+        port = next_port(reg, svc(n, "PORT_BASE"), taken) if svc(n, "PORT_BASE") else None
+        if port: taken.append(port)
+        services[n] = {"port": port, "pid": None, "status": "stopped"}
+    r["services"] = services; r["port"] = taken[0] if taken else 0
 def reconcile_ports(reg):
     """Two active leases on one port: the later one becomes CONFLICTED, its server is stopped and it gets a new unique port."""
     seen = {}
     for r in sorted(reg.active(), key=lambda x: x["started"]):
+        if r.get("services"):
+            for n, v in r["services"].items():
+                if v.get("port") and v["port"] in seen:
+                    stop(r); old = v["port"]; v["port"] = None; v["port"] = next_port(reg, svc(n, "PORT_BASE")); r["status"] = "CONFLICTED"
+                    r["next"] = f"{n} port {old} was also leased by {seen[old]}; reassigned {v['port']}; wt.py update {r['initiative']} status=leased, then wt.py start {r['initiative']}"
+                if v.get("port"): seen[v["port"]] = r["initiative"]
+            r["port"] = next(iter(ports_of(r)), 0); continue
         if r["port"] in seen:
             stop(r); old = r["port"]; r["port"] = -1; r["port"] = next_port(reg); r["status"] = "CONFLICTED"
             r["next"] = f"port {old} was also leased by {seen[old]}; reassigned {r['port']}; restart the server, then wt.py update {r['initiative']} status=leased"
@@ -302,17 +349,19 @@ def copy_kit(path):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         sh(f'mkdir -p "{dst}" && cp -R "{src}/." "{dst}/"' if os.path.isdir(src) else f'cp "{src}" "{dst}"')
 
-def up(issue, slug, owner, initiative, mode, server):
+def up(issue, slug, owner, initiative, mode, server, only=None):
+    names = pick(only)
     issue = str(int(issue.lstrip("#"))) if issue.lstrip("#").isdigit() else issue
     initiative = norm(initiative) if initiative else ini_id(issue); wt_slug = f"{initiative}-{slug}"
     pre = owner.split("/")[0] if owner.startswith("S") else "S0"
     with Registry() as reg:
         if reg.get(initiative): sys.exit(f"{initiative} already leased; see wt.py status")
-        if server and sum(1 for r in reg.active() if alive(r.get("pid"))) >= MAX_RUNNING: sys.exit(f"cap reached: {MAX_RUNNING} running servers; wt.py down one first")
+        if server and sum(1 for r in reg.active() if running(r)) >= MAX_RUNNING: sys.exit(f"cap reached: {MAX_RUNNING} running servers; wt.py down one first")
         path = os.path.join(WT_ROOT, wt_slug)
         row = dict(issue=str(issue), initiative=initiative, wt_slug=wt_slug, sid=f"{pre}-{initiative}", branch=f"fix/{issue}-{slug}", path=path,
                    port=next_port(reg), db=os.path.join(path, ".wt", "dev.db"), pid=None, owner=owner, mode=mode, subagents="", pr="", next="validate the issue",
                    project=f"{initiative}--{wt_slug}", status="leased", started=iso(now()), updated=iso(now()), expires=iso(now() + timedelta(hours=LEASE_HOURS)))
+        if SERVICES: lease_services(reg, row)
         reg.rows.append(row); reg.save()
     os.makedirs(WT_ROOT, exist_ok=True)
     if sh("git fetch -q origin", cwd=MAIN, check=False).returncode: print("warning: git fetch origin failed; building on the last fetched state", file=sys.stderr)
@@ -325,27 +374,151 @@ def up(issue, slug, owner, initiative, mode, server):
     os.makedirs(os.path.join(path, ".wt"), exist_ok=True)
     if os.path.exists(os.path.join(MAIN, ".env")): sh(f'cp "{MAIN}/.env" "{path}/.env"')
     copy_kit(path)
+    d = make_project(initiative, wt_slug, mode, row); print(f"project folder: {d}")
     print("installing deps ..."); r = sh(INSTALL_CMD, cwd=path, check=False)
+    if SERVICES:
+        for n in [n for n in needs(names) if n != "database" and svc(n, "INSTALL")]:
+            if not r.returncode: r = sh(f"cd {shlex.quote(svc(n, 'DIR', '.'))} && {svc(n, 'INSTALL')}", cwd=path, check=False); print(f"install {n}: {'FAILED' if r.returncode else 'ok'}")
+        if r.returncode: sys.exit(f"install failed; nothing was started. Fix it, then wt.py start {initiative}\n{redact((r.stdout + r.stderr)[-2000:])}")
+        if "database" in needs(names): prepare_db(initiative)
     if r.returncode: print("install failed:\n" + r.stderr[-2000:])
     else:
-        t = sh("[ -f .venv/bin/activate ] && . .venv/bin/activate; " + TEST_CMD, cwd=path, check=False)
+        t = subprocess.run("[ -f .venv/bin/activate ] && . .venv/bin/activate; " + TEST_CMD, shell=True, cwd=path, text=True, capture_output=True, env=svc_env(row) if SERVICES else None)
         open(os.path.join(path, ".wt", "baseline.txt"), "w").write(t.stdout[-5000:] + t.stderr[-2000:])
         print("baseline: " + (t.stdout.strip().splitlines() or ["(no output)"])[-1])
-    d = make_project(initiative, wt_slug, mode, row); print(f"project folder: {d}")
-    if server: start(initiative)
+    if server and SERVICES: start_services(initiative, names)
+    elif server: start(initiative)
     status()
 
 def start(key):
     with Registry() as reg:
-        reconcile_ports(reg); r = reg.get(key); path = r["path"]
+        reconcile_ports(reg); r = reg.get(key)
+        if not r: sys.exit(f"no active lease for {key}")
+        path = r["path"]
         if r["status"] == "CONFLICTED": reg.save(); sys.exit(f"{key}: port conflict; resolve (wt.py update {key} status=leased) before starting")
         if listening(r["port"]): reg.save(); sys.exit(f"{key}: port {r['port']} is already in use by another process; not starting")
         env = dict(os.environ, PORT=str(r["port"]), DATABASE_URL=DB_URL.format(db=r["db"], port=r["port"], path=path))
         log = open(os.path.join(path, ".wt", "server.log"), "a")
         p = subprocess.Popen("[ -f .venv/bin/activate ] && . .venv/bin/activate; exec " + RUN_CMD.format(port=r["port"], db=r["db"], path=path),
                              shell=True, cwd=path, env=env, stdout=log, stderr=log, start_new_session=True)
-        r.update(pid=p.pid, status="running", updated=iso(now())); reg.save()
+        r.update(pid=p.pid, pstart=pstart(p.pid), status="running", updated=iso(now())); reg.save()
     print(f"server for {key}: pid {p.pid}, http://127.0.0.1:{r['port']} (private; log {path}/.wt/server.log)")
+
+# ---- full-stack: database step, then each service health-checked before the next (shared/STACK.md) ----
+ACT = "[ -f {v} ] && . {v}; "
+def activate(r): return ACT.replace("{v}", shlex.quote(os.path.join(r["path"], ".venv/bin/activate")))
+def pick(only):
+    names = words(only or cfg("WT_START", "") or "all")
+    if names == ["all"]: return list(SERVICES)
+    for n in names:
+        if n not in SERVICES + ["database"]: sys.exit(f"unknown service {n}; configured: {', '.join(['database'] + SERVICES) if SERVICES else 'none (single-server setup)'}")
+    return (["database"] if "database" in names else []) + [n for n in SERVICES if n in names]
+def needs(names):
+    """names plus everything they need (SVC_x_NEEDS), dependencies first."""
+    out = []
+    def add(n, path=()):
+        if n in path: sys.exit(f"SVC_*_NEEDS has a loop: {' -> '.join(path + (n,))}")
+        if n != "database" and n not in SERVICES: sys.exit(f"SVC_{path[-1].upper()}_NEEDS names an unknown service: {n}")
+        for d in (words(svc(n, "NEEDS")) if n != "database" else []): add(d, path + (n,))
+        if n not in out: out.append(n)
+    for n in names: add(n)
+    return out
+def db_name(r): return re.sub(r"[^a-z0-9]+", "_", f"{DB_PREFIX}_{r['initiative']}".lower()).strip("_")[:60]
+def fill(t, r, own=None):
+    v = {"path": r["path"], "db": r["db"], "dbname": db_name(r), "port": own or r["port"]}
+    v.update({f"{n}_port": x["port"] for n, x in r["services"].items() if x.get("port")})
+    if "{dburl}" in t: t = t.replace("{dburl}", fill(DB_URL, r))
+    def one(m):
+        if m.group(1) in v: return str(v[m.group(1)])
+        if m.group(1).endswith("_port"): sys.exit(f"PROJECT_SETUP section 6: {m.group(0)} has no service with a port")
+        return m.group(0)
+    return re.sub(r"\{(\w+)\}", one, t)
+def svc_env(r, n=None):
+    """Environment for a step or service. Values go to the process only and are never printed."""
+    own = r["services"][n].get("port") if n else r["port"]
+    env = dict(os.environ, DATABASE_URL=fill(DB_URL, r)); env.pop("PORT", None)
+    if own: env["PORT"] = str(own)
+    for kv in shlex.split(cfg("WT_ENV", "")) + (shlex.split(svc(n, "ENV")) if n else []):
+        k, _, v = kv.partition("="); env[k] = fill(v, r, own)
+    return env
+def fail(r, what, log):
+    last = redact("\n".join(open(log, errors="replace").read().strip().splitlines()[-8:])) or "(log is empty)"
+    sys.exit(f"{r['initiative']}: {what} FAILED; nothing after it was started. Log: {log}\n{last}")
+def step(r, what, cmd):
+    log = os.path.join(r["path"], ".wt", what + ".log")
+    with open(log, "w") as f: rc = subprocess.run(activate(r) + fill(cmd, r), shell=True, cwd=r["path"], env=svc_env(r), stdout=f, stderr=f, stdin=subprocess.DEVNULL).returncode
+    if rc: fail(r, f"database step `{what}` (exit {rc})", log)
+    print(f"{r['initiative']}: {what} ok")
+def prepare_db(key):
+    """Server answers -> create this worktree's own database -> migrate -> seed. Create, migrate and seed run once per worktree."""
+    with Registry() as reg: r = reg.get(key)
+    d = r.get("database") or {"name": db_name(r) if DB_CREATE else os.path.basename(r["db"]), "state": "new", "created": False, "done": []}
+    def save(state):
+        d["state"] = state
+        with Registry() as reg: reg.get(key).update(database=d, updated=iso(now())); reg.save()
+    if cfg("WT_DB_CHECK_CMD", ""): step(r, "db-check", cfg("WT_DB_CHECK_CMD", ""))
+    if DB_CREATE and not d["created"]:
+        if "{dbname}" not in DB_CREATE or re.search(r"(?i)if\s+not\s+exists", DB_CREATE): sys.exit("WT_DB_CREATE_CMD must use {dbname} and must fail if the database exists (no IF NOT EXISTS): wt-down drops only what we created")
+        step(r, "db-create", DB_CREATE); d["created"] = True; save("created")
+    for what, cmd in (("migrate", cfg("WT_MIGRATE_CMD", "")), ("seed", cfg("WT_SEED_CMD", ""))):
+        if cmd and what not in d["done"]: step(r, what, cmd); d["done"].append(what); save(what + " done")
+    save("ready")
+def drop_db(reg, r):
+    """Only a database this lease created, only under the exact name this lease would get, and not while another lease uses it."""
+    d = r.get("database") or {}
+    if not d.get("created"): return
+    shared = [x["initiative"] for x in reg.active() if x is not r and (x.get("database") or {}).get("name") == d["name"]]
+    if d["name"] != db_name(r) or d["name"] == DB_PREFIX or not re.fullmatch(r"[a-z0-9_]+", d["name"]) or shared or "{dbname}" not in DB_DROP:
+        print(f"{r['initiative']}: database {d['name']} NOT dropped (name check, or WT_DB_DROP_CMD is missing or lacks {{dbname}}); check it and drop it yourself"); return
+    x = subprocess.run(fill(DB_DROP, r), shell=True, cwd=MAIN, env=svc_env(r), text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    if x.returncode: print(f"{r['initiative']}: dropping {d['name']} failed, drop it yourself: {redact(x.stderr.strip()[-300:])}")
+    else: d.update(created=False, state="dropped"); print(f"{r['initiative']}: dropped its own database {d['name']}")
+def healthy(r, n):
+    """True / False, or None when there is nothing to check (no SVC_x_HEALTH and no port)."""
+    h, port = svc(n, "HEALTH"), r["services"][n].get("port")
+    if h.startswith("/"):
+        try: return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}{h}", timeout=2).status < 400
+        except Exception: return False
+    if h: return subprocess.run(activate(r) + fill(h, r, port), shell=True, cwd=r["path"], env=svc_env(r, n), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    return listening(port) if port else None
+def start_services(key, names):
+    with Registry() as reg:
+        reconcile_ports(reg); r = reg.get(key)
+        if not r: reg.save(); sys.exit(f"no active lease for {key}")
+        if not r.get("services"):
+            if ours(r): sys.exit(f"{key}: runs as a single server from before WT_SERVICES was set; wt.py stop {key} first")
+            lease_services(reg, r)
+        reg.save()
+        if r["status"] == "CONFLICTED": sys.exit(f"{key}: port conflict; resolve (wt.py update {key} status=leased) before starting")
+        if not running(r) and sum(1 for x in reg.active() if running(x)) >= MAX_RUNNING: sys.exit(f"cap reached: {MAX_RUNNING} worktrees with running servers; wt.py stop one first")
+    key = r["initiative"]
+    for n in needs(names):
+        if n == "database": prepare_db(key); continue
+        log = os.path.join(r["path"], ".wt", n + ".log")
+        with Registry() as reg:
+            r = reg.get(key); v = r["services"].get(n)
+            if v is None: sys.exit(f"{key}: {n} was added to WT_SERVICES after this lease was taken; take a new lease (wt-down, wt-up)")
+            if ours(v): print(f"{key}: {n} already running (pid {v['pid']})"); continue
+            if v.get("port") and listening(v["port"]): sys.exit(f"{key}: {n} NOT started: port {v['port']} is in use by a process we did not start")
+            with open(log, "w") as f:
+                p = subprocess.Popen(activate(r) + "exec " + fill(svc(n, "CMD"), r, v.get("port")), shell=True, cwd=os.path.join(r["path"], svc(n, "DIR", ".")),
+                                     env=svc_env(r, n), stdout=f, stderr=f, stdin=subprocess.DEVNULL, start_new_session=True)
+            v.update(pid=p.pid, pstart=pstart(p.pid), status="starting"); r.update(status="running", updated=iso(now())); reg.save()
+        t0, limit, ok, h = time.time(), float(svc(n, "TIMEOUT", "60")), False, None
+        while p.poll() is None and time.time() - t0 < limit:
+            h = healthy(r, n)
+            if h or (h is None and time.time() - t0 > 2): ok = p.poll() is None; break
+            time.sleep(0.3)
+        why = f"exited with code {p.returncode}" if p.poll() is not None else f"not healthy after {limit:.0f} s"
+        with Registry() as reg:
+            r = reg.get(key); v = r["services"][n]
+            if ok: v["status"] = "healthy" if h else "running (no health check)"
+            else:
+                stop_one(v); v["status"] = "failed"
+                if not running(r): r["status"] = "leased"
+            reg.save()
+        if not ok: fail(r, f"service {n} ({why})", log)
+        print(f"{key}: {n} {v['status']}" + (f", http://127.0.0.1:{v['port']}" if v.get("port") else "") + f", pid {v['pid']}, log .wt/{n}.log")
 
 # ---- PR text quality bar (rules: shared/PR_PROCESS.md) ----
 SECTIONS = {
@@ -466,20 +639,50 @@ def pr_check(key):
     if bad: sys.exit(f"pr-check FAIL: {r['pr']} (#{r['issue']}): {len(bad)} problem(s). Fix the text (gh pr edit / edit the comment) before `Ready for review`.")
     print(f"pr-check PASS: {r['pr']} links #{r['issue']}; body and both comments meet the bar")
 
-def smoke(key, urlpath):
+def smoke(key, urlpath, service=None):
     with Registry() as reg:
         reconcile_ports(reg); reg.save(); r = reg.get(key)
-        same = [x for x in reg.active() if x["port"] == r["port"]]
+        if not r: sys.exit(f"no active lease for {key}")
+        if r.get("services"):
+            n = service or next((n for n, v in r["services"].items() if v.get("port")), None)
+            if not (r["services"].get(n) or {}).get("port"): sys.exit(f"{key}: no service {n} with a port")
+            r = dict(r, **{k: r["services"][n].get(k) for k in ("port", "pid", "pstart")}); key = f"{key} {n}"
+        same = [p for x in reg.active() for p in ports_of(x) if p == r["port"]]
         if r["status"] == "CONFLICTED" or len(same) != 1: sys.exit(f"{key}: port {r['port']} is not uniquely leased; no smoke test")
-        if not alive(r.get("pid")): sys.exit(f"{key}: no live server (pid {r.get('pid')}); start it first")
+        if not ours(r): sys.exit(f"{key}: no live server (pid {r.get('pid')}); start it first")
     out = sh(f'curl -s -o /dev/null -w "%{{http_code}}" "http://127.0.0.1:{r["port"]}{urlpath}"', check=False).stdout
     print(f"{key} :{r['port']}{urlpath} -> HTTP {out}")
 
-def stop(r):
-    if alive(r.get("pid")):
-        try: os.killpg(r["pid"], signal.SIGTERM)
-        except OSError: os.kill(r["pid"], signal.SIGTERM)
-    r["pid"] = None
+def stop_one(x):
+    """Stop the process group we started and wait for it. A PID that now belongs to another process is left alone."""
+    pid = x.get("pid")
+    if pid and alive(pid) and not ours(x): print(f"pid {pid} now belongs to another process; not touched"); pid = None
+    def gone():
+        try: os.waitpid(pid, os.WNOHANG)   # reap it if it is our own child
+        except OSError: pass
+        try: os.killpg(pid, 0); return False
+        except OSError: return True
+    for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 2)) if pid else ():
+        try: os.killpg(pid, sig)
+        except OSError: break
+        end = time.time() + wait
+        while not gone() and time.time() < end: time.sleep(0.1)
+        if gone(): break
+    x["pid"] = None; x.pop("pstart", None)
+def stop(r, only=()):
+    for n, v in reversed(list(r.get("services", {}).items())):
+        if not only or n in only: stop_one(v); v["status"] = "stopped"
+    if not only: stop_one(r)
+def stop_cmd(key, only):
+    with Registry() as reg:
+        r = reg.get(key)
+        if not r: sys.exit(f"no active lease for {key}")
+        for n in only:
+            if n not in r.get("services", {}): sys.exit(f"unknown service {n}; this lease has: {', '.join(r.get('services', {})) or 'one server, no named services'}")
+        stop(r, only)
+        if r["status"] == "running" and not running(r): r["status"] = "leased"
+        r["updated"] = iso(now()); reg.save()
+    print(f"{r['initiative']}: stopped {', '.join(only) or 'everything it started'} (the database stays until wt-down)" if r.get("services") else f"{r['initiative']}: server stopped")
 
 def down(key, force):
     with Registry() as reg:
@@ -492,12 +695,13 @@ def down(key, force):
                     print(f"{r['initiative']}: server stopped; uncommitted/unpushed work, worktree kept (use --force)"); continue
                 sh(f'git worktree remove {"--force " if force else ""}"{r["path"]}"', cwd=MAIN, check=False)
                 if os.path.isdir(r["path"]): print(f"{r['initiative']}: git could not remove {r['path']}; lease kept"); continue
+            drop_db(reg, r)
             link = os.path.join(PROJECTS_DIR, r["project"], "worktree")
             if os.path.islink(link) and not os.path.exists(link): os.remove(link)
             st = os.path.join(PROJECTS_DIR, r["project"], "TRACKER.md")
             if os.path.exists(st): open(st, "a").write(f"| {iso(now())} | worktree removed, lease released (no worktree link any more) | wt.py | none | done |\n")
             if sh(f"git branch -d {r['branch']}", cwd=MAIN, check=False).returncode == 0: print(f"deleted merged branch {r['branch']}")
-            r["status"] = "released"; r["updated"] = iso(now()); print(f"{r['initiative']}: released port {r['port']} (project folder kept: projects/{r['project']})")
+            r["status"] = "released"; r["updated"] = iso(now()); print(f"{r['initiative']}: released port {', '.join(map(str, ports_of(r)))} (project folder kept: projects/{r['project']})")
         reg.save()
     sh("git worktree prune", cwd=MAIN, check=False)
 
@@ -622,9 +826,16 @@ if __name__ == "__main__":
         if len(a) < 2 or (command is None and kw["note"] is None): sys.exit(__doc__)
         evidence(a[0], " ".join(a[1:]), command, **kw)
     elif cmd == "up":
-        owner = opt("--owner", "unassigned"); ini = opt("--initiative"); mode = opt("--mode", "small"); server = not flag("--no-server")
+        owner = opt("--owner", "unassigned"); ini = opt("--initiative"); mode = opt("--mode", "small"); server = not flag("--no-server"); only = opt("--services")
         if len(a) < 2: sys.exit(__doc__)
-        up(a[0], a[1], owner, ini, mode, server)
+        if only and not SERVICES: sys.exit("--services needs WT_SERVICES in agents/PROJECT_SETUP.md section 6")
+        up(a[0], a[1], owner, ini, mode, server, only)
+    elif cmd in ("start", "stop"):
+        if not a: sys.exit(__doc__)
+        if cmd == "stop": stop_cmd(a[0], a[1:])
+        elif SERVICES: start_services(a[0], pick(",".join(a[1:])))
+        elif a[1:]: sys.exit("no named services: single-server setup (WT_SERVICES is not set)")
+        else: start(a[0])
     elif cmd == "down":
         force = flag("--force")
         if not a: sys.exit(__doc__)
@@ -648,7 +859,7 @@ if __name__ == "__main__":
         inbox(a[0], " ".join(a[1:]), frm)
     elif cmd == "smoke":
         if not a: sys.exit(__doc__)
-        smoke(a[0], a[1] if len(a) > 1 else "/")
+        smoke(a[0], next((x for x in a[1:] if x.startswith("/")), "/"), next((x for x in a[1:] if not x.startswith("/")), None))
     elif cmd == "pr-lint":
         issue = opt("--issue"); docs = flag("--docs-only")
         if len(a) != 2 or a[0] not in SECTIONS: sys.exit(__doc__)

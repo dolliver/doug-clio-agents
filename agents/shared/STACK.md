@@ -39,6 +39,8 @@ When something fails, **name the part, the command, the exit code and the last l
 - **Tests that wipe tables** get their own database, e.g. `app_issue_12_test`, or they destroy the seed data.
 - **Hard-coded port or URL?** Override it from outside, in this order: command-line flag, environment variable, a git-ignored local file (`.env.local`, `compose.override.yaml`). If none works, run one worktree at a time for that part and say so. Never put the override in the PR.
 
+**With the scripts:** put the commands in [PROJECT_SETUP §6](../PROJECT_SETUP.md). Then `wt-up 12 slug --services backend` leases the ports, creates, migrates and seeds the database, and starts the backend once each step is healthy. Later: `wt.py start 12 frontend`, `wt.py stop 12 [service]`, `wt.py smoke 12 frontend /`. The ledger shows each service; `wt-down` stops only what it started and drops only the database it created. Redis numbers, queue names and test databases are yours to set (`WT_ENV`, `SVC_<NAME>_ENV`, `WT_TEST_CMD`).
+
 ## 4. Infrastructure
 - One row per item in the infrastructure table of [PROJECT_SETUP §0](../PROJECT_SETUP.md): Terraform, CDK, CloudFormation, Pulumi, Docker, Kubernetes/Helm, queues, caches, object storage, search, third-party APIs, auth, deploy workflows.
 - **Local substitutes:** a compose service, an emulator (LocalStack, MinIO), a fake or a stub that the repo already has. If there is none, say **what can't be tested locally** in the table and in the PR's "Not tested".

@@ -102,6 +102,39 @@ MAX_RUNNING=3
 LEASE_HOURS=4
 ```
 
+**Full-stack repo (optional).** Fill §0 first, then add lines like these to the `env` block above (this example isn't read). Without `WT_SERVICES`, `wt.py` runs one server as before.
+```text
+WT_SERVICES=backend,worker,frontend
+WT_START=backend
+WT_DATABASE_URL=postgresql://app:app@127.0.0.1:5432/{dbname}
+WT_DB_PREFIX=app
+WT_DB_CHECK_CMD=pg_isready -h 127.0.0.1 -p 5432
+WT_DB_CREATE_CMD=createdb -h 127.0.0.1 -U app {dbname}
+WT_DB_DROP_CMD=dropdb -h 127.0.0.1 -U app {dbname}
+WT_MIGRATE_CMD=alembic upgrade head
+WT_SEED_CMD=python -m app.seed
+SVC_BACKEND_CMD=uvicorn app.main:app --host 127.0.0.1 --port {port}
+SVC_BACKEND_PORT_BASE=8001
+SVC_BACKEND_HEALTH=/health
+SVC_BACKEND_NEEDS=database
+SVC_BACKEND_ENV=CORS_ORIGINS=http://127.0.0.1:{frontend_port}
+SVC_WORKER_CMD=celery -A app.worker worker
+SVC_WORKER_NEEDS=database
+SVC_FRONTEND_DIR=frontend
+SVC_FRONTEND_INSTALL=npm ci
+SVC_FRONTEND_CMD=npm run dev -- --host 127.0.0.1 --port {port} --strictPort
+SVC_FRONTEND_PORT_BASE=5174
+SVC_FRONTEND_HEALTH=/
+SVC_FRONTEND_NEEDS=backend
+SVC_FRONTEND_ENV=VITE_API_URL=http://127.0.0.1:{backend_port}
+```
+- Per service: `SVC_<NAME>_CMD` (required), `_DIR`, `_INSTALL`, `_PORT_BASE` (leave out for no port), `_HEALTH` (a path, or a command; without it: the port answers, or still running after 2 s), `_NEEDS`, `_ENV` (space-separated `NAME=value`), `_TIMEOUT` (60 s). `WT_ENV` applies to every service and step. `WT_START` = what starts by default.
+- Filled in: `{port}` (own), `{<service>_port}`, `{path}`, `{db}` (SQLite file), `{dbname}` (`app_issue_12`), `{dburl}`.
+- SQLite: leave out the `WT_DB_CHECK/CREATE/DROP` lines; migrate and seed still run.
+- **Start the shared database server yourself**, once, from the main checkout. `WT_DB_CREATE_CMD` must fail if the database exists, so `wt-down` only ever drops a database it created.
+- Local development passwords only. A real one comes from the environment (e.g. `PGPASSWORD`), never from this file.
+- The baseline tests get this worktree's `DATABASE_URL`. If they wipe tables, give them their own database in `WT_TEST_CMD`.
+
 ## 7. Known gotchas
 - Codespace forwarded ports are **private**; keep them that way. Use `127.0.0.1:<port>` from the terminal.
 - The default branch may be `main` or `master`: an empty `WT_BASE_BRANCH` detects it, and `agents/scripts/wt.py base` prints it (e.g. `origin/master`). Set it only to build on another branch.

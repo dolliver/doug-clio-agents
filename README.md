@@ -161,6 +161,7 @@ Source of truth: [agents/CHANGES_FROM_ORIGINAL.md](agents/CHANGES_FROM_ORIGINAL.
 - PR ↔ issue link → `Closes #N` in every PR body, #N in both comments, checked by wt.py pr-check / check
 - PR quality by convention → enforced: wt.py pr-lint before posting, pr-check before review, P2 for thin text
 - Edge cases where useful → reproduction + 3–5 variations, before and after, on every small task
+- Shared Docker stack started as a whole → each part found, started and health-checked separately; own ports and database per worktree (STACK.md, optional WT_SERVICES)
 
 ### REMOVED
 - Codex as reviewer and its desktop/CLI settings
