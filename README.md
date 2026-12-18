@@ -1,8 +1,71 @@
-# Install or update in a Codespace: paste this into Claude or Copilot
+# Agent instructions for Claude Code: set up in 3 steps
 
-**Quickest start, one prompt for everything:** [agents/PROMPTS.md](agents/PROMPTS.md#0-all-in-one-install-adapt-validate-get-ready).
+1. [Install Claude Code](#step-1-install-claude-code)
+2. [Install the GitHub CLI](#step-2-install-the-github-cli)
+3. [Give the agent its instructions](#step-3-give-the-agent-its-instructions)
 
-**All the prompts in order** (install, setup check, start, review, resume): [agents/PROMPTS.md](agents/PROMPTS.md).
+Run steps 1 and 2 in a terminal. Step 3 is a prompt you paste into Claude. Already have a tool? The first command in each step tells you.
+
+## Step 1: Install Claude Code
+Check first; if this prints a version, go to step 2:
+```bash
+claude --version
+```
+macOS, Linux, WSL or a Codespace:
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+Open a new terminal, then run `claude --version` again. If `claude` isn't found:
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc   # zsh: use ~/.zshrc
+```
+Run `claude` once and sign in yourself. Never paste an API key into a chat. Windows and other ways to install: [official guide](https://code.claude.com/docs/en/setup).
+
+## Step 2: Install the GitHub CLI
+The agent uses `git` and `gh` for issues, pull requests and reviews. Check first (a Codespace often has both already):
+```bash
+git --version; gh --version; gh auth status
+```
+macOS:
+```bash
+brew install git gh
+```
+Debian, Ubuntu or a Codespace without `gh`:
+```bash
+type -p wget >/dev/null || (sudo apt update && sudo apt install wget -y)
+sudo mkdir -p -m 755 /etc/apt/keyrings /etc/apt/sources.list.d
+wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+sudo apt update && sudo apt install git gh -y
+```
+Not signed in? Do this yourself, in the terminal:
+```bash
+gh auth login
+```
+Inside a Codespace, `gh` is normally signed in already, with access to that repo only. Other systems: [official guide](https://github.com/cli/cli#installation).
+
+## Step 3: Give the agent its instructions
+Open your project's folder, start Claude, and paste the prompt. It installs these instructions, adapts them to the project, checks they work and creates the folders.
+```bash
+cd <your project folder> && claude
+```
+```text
+Set up my agent instructions in this repo, prove they work, and leave everything ready to start.
+
+1. INSTALL: clone https://github.com/dolliver/doug-clio-agents beside this repo (or pull --ff-only if it's there). Read its agents/INSTALL_PROMPT.md and follow every step and limit in it.
+2. ADAPT: work out this repo's Python version, framework, package manager, database, services and ports. Where the kit doesn't fit, adapt the local untracked copies: agents/PROJECT_SETUP.md first, then agents/scripts/ or the how-to-run parts of AGENTS.md. Log each change in agents/LOCAL_CHANGES.md. Never edit the doug-clio-agents clone or its GitHub repo, application code or tracked files, and never weaken a safety rule or check.
+3. VALIDATE in a throwaway worktree (issue 99999), using one background subagent: its own port in the ledger, its own database, one real API call returning seeded data, and the tests, naming any that already fail. Remove that worktree afterwards.
+4. STRUCTURE: confirm these exist and are hidden from git: projects/INDEX.md, agent-control/ledger.md, agent-control/sessions/. Register yourself as the Master with agents/scripts/wt.py register-session --master. Run agents/scripts/wt.py check; it must end with ACCEPTANCE: PASS.
+5. REPORT: what works, what you adapted (with diffs), what is BLOCKED, the tests that already fail, and the folder tree.
+6. Then list the open issues and suggest the first 2 or 3, with value, risk and size. When I pick one, create its worktree and project folder with agents/scripts/wt-up <issue> <short-name> --owner S1 and start by reproducing the bug. Don't fix, commit, push or open a PR before I say so.
+
+If a step fails, try up to 3 different fixes, then mark it BLOCKED with the exact error and carry on with what doesn't depend on it.
+```
+**Next prompts** (start the Master, fast feature, reviews, resume after a stop): [agents/PROMPTS.md](agents/PROMPTS.md).
+
+### Only install or update
+Already set up, or want a newer version? Paste this instead:
 
 ```text
 Install or update my agent instructions here, and adapt their settings until they work in this environment.

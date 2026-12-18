@@ -2,6 +2,8 @@
 
 Back to [README](../README.md). Use them top to bottom in a new environment. In someone else's repo, ask before installing these files.
 
+**Before prompt 0:** install [Claude Code](../README.md#step-1-install-claude-code) and the [GitHub CLI](../README.md#step-2-install-the-github-cli).
+
 ## 0. All in one: install, adapt, validate, get ready
 The quickest start in a new environment. It replaces prompts 1 to 3.
 ```text
@@ -28,7 +30,7 @@ If a step fails, try up to 3 different fixes, then mark it BLOCKED with the exac
 | One small feature, quickly | 6 |
 
 ## 1. Install or update
-Paste the block from [INSTALL_PROMPT](INSTALL_PROMPT.md) (also at the top of the README). It already includes a short setup check.
+Paste the block from [INSTALL_PROMPT](INSTALL_PROMPT.md) (also in the README, under "Only install or update"). It already includes a short setup check.
 
 ## 2. First-time setup check
 ```text
