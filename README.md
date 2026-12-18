@@ -51,6 +51,15 @@ cd /workspaces/<repo> && agents/scripts/wt.py migrate; agents/scripts/wt-sync-ki
 ## What this is
 A portable agent-instructions kit: how I work with coding agents (Claude Code CLI or GitHub Copilot) on a Python repo in a GitHub Codespace. A Master session triages issues and starts one Main Session per issue; subagents (Researcher, Tester, Developer, fresh-context Reviewer) do the work in parallel worktrees, each with its own port and DB. Every fix is validated first, reviewed by a fresh Reviewer and merged only after my ack. Full summary: [agents/README.md](agents/README.md). Root rules: [AGENTS.md](AGENTS.md).
 
+## Three modes
+| Mode | Use it for | Time |
+|---|---|---|
+| **[New feature, fast](agents/small-task/NEW_FEATURE_FAST.md)** | one small, low-risk addition | 5 min to a suggestion, your go, 5 min to build and test; then PR and review |
+| **[Small task](agents/small-task/SMALL_TASK.md)** (default) | a bug fix or a small change | about 40–45 min |
+| **[Full project](agents/full-project/FULL_PROJECT.md)** | several PRs or product decisions | hours to days |
+
+All three keep the tracker, evidence, test plan, results and review. The fast mode does less of each, and stops when its clock runs out. Prompt: [agents/PROMPTS.md](agents/PROMPTS.md#6-new-feature-fast).
+
 ## Where things go
 ```
 /workspaces/

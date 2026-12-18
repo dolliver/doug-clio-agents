@@ -681,7 +681,7 @@ def api(key, phase, case, expects, why, step_only, service, role, method, path, 
         req = f"{method} {redact(path)}"; full = req + "".join("\n" + h for h in shown) + (f"\n\n{redact(data)}" if data is not None else "")
         try: status, body = call(method, f"http://127.0.0.1:{v['port']}{path}", sent, data); blocked = ""
         except Exception as e: status, body, blocked = 0, str(e), f"no HTTP response: {e}"
-        if not blocked and status in (400, 401, 403, 404, 405, 415, 422) and not any(e.startswith("status=") for e in expects): blocked = f"HTTP {status}: the request was refused, so the case did not run. If the refusal is the result you are testing, add --expect status=<code>"
+        if not blocked and status in (400, 401, 403, 404, 405, 415, 422) and not any(e.startswith("status=") for e in expects): blocked = f"HTTP {status}: the request was refused, so the case did not run. If the refusal is the result you are testing, add --expect status=N"
         if not blocked and status >= 500 and not s.get("seeded"): blocked = f"HTTP {status} on a database that was never migrated or seeded: set WT_MIGRATE_CMD / WT_SEED_CMD in PROJECT_SETUP section 6, then run fresh again"
     else:
         req = full = redact(command); x = subprocess.run(activate(r) + command, shell=True, cwd=r["path"], env=svc_env(r), text=True, capture_output=True, stdin=subprocess.DEVNULL); status, body = x.returncode, x.stdout + x.stderr

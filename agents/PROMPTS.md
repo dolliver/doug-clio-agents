@@ -25,6 +25,7 @@ If a step fails, try up to 3 different fixes, then mark it BLOCKED with the exac
 | Ready to work | 3 |
 | PRs are up | 4 |
 | Agents stopped, or the chat is nearly full | 5 |
+| One small feature, quickly | 6 |
 
 ## 1. Install or update
 Paste the block from [INSTALL_PROMPT](INSTALL_PROMPT.md) (also at the top of the README). It already includes a short setup check.
@@ -62,4 +63,24 @@ Save the state before we continue. Don't restart any agents yet. Check git statu
 Then, in the fresh chat:
 ```text
 You are the Claude Master Orchestrator, resuming. Read AGENTS.md and follow its "Session start". Then read agent-control/ledger.md, projects/INDEX.md and each active project's STATUS.md. Check them against git and the open PRs, tell me what differs, and propose the next step. Start nothing until I agree.
+```
+
+## 6. New feature, fast
+The setup must already work (prompt 0 or 2). Replace the first line.
+```text
+Feature: <one sentence, or issue #N>
+
+Use fast feature mode: follow agents/small-task/NEW_FEATURE_FAST.md. Read it and AGENTS.md "Session start" first. Stay free for me the whole time: background subagents do all the work (Researcher, Tester, Developer, Reviewer), in this feature's own worktree.
+
+CLOCK A, 5 minutes: by minute 1, tell me how you understand it, whether it fits, and the one question that matters most, if any. In parallel, research the repo, the possible solutions and how to prove it. Then give me the one-screen suggestion: at most 2 options, your recommendation and its trade-off, files, risk and 4 test cases. Then wait for my "go". Write no code before that. Decide small, easily undone things yourself and tell me in one line.
+
+CLOCK B, 5 minutes from my "go": failing tests first, the smallest change that follows the repo's pattern, the same 4 cases on the real API before and after, then the full test suite.
+
+THEN: the normal PR process and a fresh Reviewer, once I say "PR". Don't push, open a PR or merge before I say so.
+
+Show every step: one line when it happens, with the clock and the file that proves it (the 9 lines in that file).
+
+Keep TRACKER, EVIDENCE, TEST_PLAN, DECISIONS and SUMMARY up to date as you go, and finish with wt.py check. If a clock runs out, stop and tell me what's done, what isn't, and my options. Never skip a test or claim something you didn't run.
+
+End with: what works, the 4 cases before and after, tests that already failed, what you left out, and the time for each clock.
 ```

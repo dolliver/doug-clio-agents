@@ -49,6 +49,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
   agents/shared/TOOL_MODES.md                Claude CLI vs Copilot + mapping table
   agents/shared/VALIDATE_FIRST.md            reproduce, impact, perspective, ack
   agents/shared/WORKTREES.md                 latest main, worktrees, ports, DBs, lease registry
+  agents/small-task/NEW_FEATURE_FAST.md      one small feature: 5 min to a suggestion, 5 min to build
   agents/small-task/QUICK_RUN_SHEET.md       one-screen run sheet + minimal checklist
   agents/small-task/SMALL_TASK.md            the default mode: what's skipped, what never is
   agents/scripts/wt-project                  create/repair a project folder `<initiative>--<slug>` (wt-up does it)
@@ -141,6 +142,7 @@ doug-clio-agents/   (repo side: copied to the target repo ROOT)
 | [agents/shared/TOOL_MODES.md](../agents/shared/TOOL_MODES.md) | Claude CLI vs Copilot + mapping table |
 | [agents/shared/VALIDATE_FIRST.md](../agents/shared/VALIDATE_FIRST.md) | reproduce, impact, perspective, ack |
 | [agents/shared/WORKTREES.md](../agents/shared/WORKTREES.md) | latest main, worktrees, ports, DBs, lease registry |
+| [agents/small-task/NEW_FEATURE_FAST.md](../agents/small-task/NEW_FEATURE_FAST.md) | one small feature: 5 min to a suggestion, 5 min to build |
 | [agents/small-task/QUICK_RUN_SHEET.md](../agents/small-task/QUICK_RUN_SHEET.md) | one-screen run sheet + minimal checklist |
 | [agents/small-task/SMALL_TASK.md](../agents/small-task/SMALL_TASK.md) | the default mode: what's skipped, what never is |
 | [agents/scripts/wt-project](../agents/scripts/wt-project) | create/repair a project folder `<initiative>--<slug>` (wt-up does it) |

@@ -3,7 +3,7 @@
 Back to [AGENTS.md](../../AGENTS.md). One screen version → [QUICK_RUN_SHEET](QUICK_RUN_SHEET.md).
 
 ## Mode gate (the first message of every task)
-> **Small task or full project?** Small = one issue, one worktree, one PR, ~40–45 min. Full = discovery, numbered decisions, a plan in batches, a tracker, hours to days. **Recommend: small task** (we're timeboxed).
+> **Small task, fast feature or full project?** Small = one issue, one worktree, one PR, ~40–45 min. Fast feature = one small, low-risk addition: 5 min to a suggestion, your go, 5 min to build ([NEW_FEATURE_FAST](NEW_FEATURE_FAST.md)). Full = discovery, numbered decisions, a plan in batches, a tracker, hours to days. **Recommend: small task** (we're timeboxed).
 
 Use the full process ([FULL_PROJECT](../full-project/FULL_PROJECT.md)) only when Doug asks, or when the task **grows** (several PRs, product decisions, many modules): then put a decision on Pending (a: narrow and stay small, b: switch to full project).
 
